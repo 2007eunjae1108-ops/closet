@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1800">
+<meta name="app-version" content="2026-12-29-1801">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -434,16 +434,21 @@
   .sheet{max-height:calc(100dvh - 32px);overflow-y:auto}
   /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
   .set-pic.check-pic>img{object-fit:cover}
-  /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 붉은 박스에 두 줄로.
-     숫자와 '벌'까지 전부 같은 작은 크기, 두 줄 모두 박스 정중앙에 맞춘다 */
+  /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 두 줄로.
+     붉은 박스는 '없는 옷' 줄만, '고른 옷' 줄은 무채색이다.
+     '고른 옷'·'없는 옷' 글씨는 크게, 숫자와 '벌'만 그보다 작게, 각 줄 정중앙 */
   .check-counts{
-    margin-top:8px;padding:8px 6px;min-height:52px;border-radius:12px;
-    background:#c2504a;color:#fff;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    text-align:center;font-size:12.5px;font-weight:600;line-height:1.45;
+    margin-top:8px;display:flex;flex-direction:column;gap:6px;
     white-space:nowrap;letter-spacing:-.02em;
   }
-  .check-counts span{display:block}
+  .check-counts>span{
+    display:flex;align-items:center;justify-content:center;gap:5px;
+    padding:7px 6px;border-radius:12px;text-align:center;
+    font-size:15.5px;font-weight:700;line-height:1.3;
+  }
+  .check-counts .picked-line{background:var(--soft);color:var(--ink2)}
+  .check-counts .missing-line{background:#c2504a;color:#fff}
+  .check-counts small{font-size:12.5px;font-weight:600}
   .back + .check-photo{margin-top:8px}
   .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
   .detail-head b{font-size:16px;margin-right:auto}
@@ -553,6 +558,8 @@
   .set-open{
     display:block;width:100%;min-width:0;min-height:0;
     background:none;border-radius:0;padding:0;text-align:left;
+    /* 코디 카드는 길게 눌러 삭제하므로 iOS 길게 누르기 메뉴·선택을 막는다 */
+    -webkit-touch-callout:none;user-select:none;-webkit-user-select:none;
   }
   .set-open:active{transform:none}
   .set-pic{
@@ -573,12 +580,9 @@
     overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
   }
   .set-meta{font-size:12px;color:var(--faint);margin-top:2px}
-  .set-del{
-    position:absolute;top:6px;right:6px;z-index:2;
-    width:26px;height:26px;min-height:26px;border-radius:50%;padding:0;
-    background:rgba(255,255,255,.92);border:1px solid var(--line);color:var(--sub);
-    font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;
-  }
+  /* 코디 카드 오른쪽 위 ×는 뺐다. 삭제는 카드 길게 누르기 또는
+     코디를 열어 에디터 위 '삭제' 버튼으로 한다 */
+  .ed-del{background:none;color:var(--faint);font-size:14px;font-weight:600;padding:8px 6px;min-height:42px;margin-left:auto;margin-right:6px}
   /* 마이 */
   .profile{display:flex;align-items:center;gap:15px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px}
   .avatar{width:56px;height:56px;border-radius:50%;background:var(--soft2);display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink2)}
@@ -1283,11 +1287,10 @@ function setTile(x, idx) {
   }
   var title = x.name ? esc(x.name) : esc(x.date || "") + " 코디";
   return '<div class="set-cell">' +
-    '<button class="set-open" data-act="openset" data-id="' + idx + '" aria-label="' + title + ' 코디 열기">' +
+    '<button class="set-open" data-act="openset" data-id="' + idx + '" title="길게 누르면 삭제할 수 있어요" aria-label="' + title + ' 코디 열기, 길게 누르면 삭제">' +
     '<div class="set-pic">' + pic + "</div>" +
     '<div class="set-name">' + title + "</div>" +
     '<div class="set-meta">' + count + "</div></button>" +
-    '<button class="set-del" data-act="delset" data-id="' + idx + '" aria-label="' + title + ' 코디 삭제">×</button>' +
     "</div>";
 }
 
@@ -1432,6 +1435,9 @@ var pages = {
     var photo = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17l4.6-4.2 3.2 2.8 3-2.6L20 17.6"/></svg>';
     var h = '<div class="editor' + (ed.sheetDown ? " sheet-down" : "") + '">';
     h += '<div class="ed-head"><button class="ed-x" data-act="closecodi" aria-label="코디 만들기를 닫기">✕</button>' +
+      (ed.editIdx != null
+        ? '<button class="ed-del" data-act="delset" data-id="' + ed.editIdx + '">삭제</button>'
+        : "") +
       '<button class="ed-save" data-act="savecodi">저장</button></div>';
     h += '<div class="stage" id="stage">' + stageHTML() + "</div>";
     h += '<div class="toolbar" role="tablist" aria-label="캔버스에 올릴 것 고르기">' +
@@ -1519,7 +1525,7 @@ var pages = {
     }
 
     /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게.
-       날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 붉은 박스에 두 줄로 보여준다.
+       날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 두 줄로 보여준다 (붉은 건 없는 옷 줄만).
        없는 옷 개수는 옷 없이 없음 표시한 자리까지 센다 */
     if (db.checks.length) {
       h += "<h2>체크 기록</h2>" + '<div class="set-grid">' + db.checks.map(function (x, idx) {
@@ -1529,8 +1535,8 @@ var pages = {
           '<button class="set-open" data-act="opencheck" data-id="' + idx +
           '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + '벌">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
-          '<div class="check-counts"><span>고른 옷 ' + picked + "벌</span>" +
-          "<span>없는 옷 " + miss + "벌</span></div>" +
+          '<div class="check-counts"><span class="picked-line">고른 옷 <small>' + picked + "벌</small></span>" +
+          '<span class="missing-line">없는 옷 <small>' + miss + "벌</small></span></div>" +
           "</button></div>";
       }).join("") + "</div>";
     }
@@ -2260,6 +2266,12 @@ function confirmModal() {
   } else if (m.kind === "delset") {
     db.sets.splice(m.id, 1);
     save();
+    /* 에디터 안에서 지운 경우 삭제된 코디를 계속 편집하지 않게 목록으로 나간다 */
+    if (s.editor && s.editor.editIdx === m.id) {
+      s.page = s.editor.returnTo || "codi";
+      s.editor = null;
+      window.scrollTo(0, 0);
+    }
     toast("코디를 삭제했어요");
   } else if (m.kind === "delcheck") {
     db.checks.splice(m.id, 1);
@@ -2288,10 +2300,45 @@ function confirmModal() {
   render();
 }
 
+/* ---------- 코디 카드 길게 누르기 = 삭제 ----------
+   카드 오른쪽 위 ×를 뺐으므로 길게 누르면 삭제 확인창을 띄운다.
+   스크롤하려고 움직이거나 손을 떼면 취소되고, 길게 누른 뒤의 클릭은
+   코디가 열리지 않게 한 번 막는다 */
+var setPressTimer = null, setPressX = 0, setPressY = 0, suppressSetClickAt = 0;
+function cancelSetPress() {
+  if (setPressTimer) { clearTimeout(setPressTimer); setPressTimer = null; }
+}
+document.addEventListener("pointerdown", function (e) {
+  var b = e.target.closest ? e.target.closest('button[data-act="openset"]') : null;
+  cancelSetPress();
+  if (!b || s.modal) return;
+  setPressX = e.clientX; setPressY = e.clientY;
+  var idx = +b.dataset.id;
+  setPressTimer = setTimeout(function () {
+    setPressTimer = null;
+    suppressSetClickAt = Date.now();
+    s.modal = { kind: "delset", id: idx };
+    render();
+  }, 550);
+});
+document.addEventListener("pointermove", function (e) {
+  if (setPressTimer &&
+      Math.hypot(e.clientX - setPressX, e.clientY - setPressY) > 10) cancelSetPress();
+});
+document.addEventListener("pointerup", cancelSetPress);
+document.addEventListener("pointercancel", cancelSetPress);
+document.addEventListener("contextmenu", function (e) {
+  if (e.target.closest && e.target.closest('button[data-act="openset"]')) e.preventDefault();
+});
+
 /* ---------- 클릭 ---------- */
 document.addEventListener("click", function (e) {
   var b = e.target.closest("button, .overlay");
   if (!b) return;
+  /* 길게 누른 손을 떼며 생기는 클릭은 코디 열기·확인창 닫기로 이어지지 않게 막는다.
+     확인창이 카드 위에 뜨면 그 클릭이 오버레이에 닿을 수 있어 함께 막는다 */
+  if (Date.now() - suppressSetClickAt < 800 &&
+      (b.dataset.act === "openset" || b.dataset.act === "overlay")) return;
   var d = b.dataset;
   var o = s.draft;
 
