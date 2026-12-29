@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1715">
+<meta name="app-version" content="2026-12-29-1740">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -429,24 +429,16 @@
   .sheet{max-height:calc(100dvh - 32px);overflow-y:auto}
   /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
   .set-pic.check-pic>img{object-fit:cover}
-  /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 크게.
-     없는 옷이 있으면 붉은 바탕에 굵게 떠서 한눈에 보인다 */
+  /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 붉은 박스에 두 줄로.
+     숫자와 '벌'까지 전부 같은 작은 크기, 두 줄 모두 박스 정중앙에 맞춘다 */
   .check-counts{
-    margin-top:8px;background:var(--soft);border-radius:12px;
-    padding:8px 10px;display:flex;flex-direction:column;gap:3px;
+    margin-top:8px;padding:8px 6px;min-height:52px;border-radius:12px;
+    background:#c2504a;color:#fff;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;font-size:12.5px;font-weight:600;line-height:1.45;
+    white-space:nowrap;letter-spacing:-.02em;
   }
-  .check-count{
-    display:flex;align-items:baseline;justify-content:space-between;gap:4px;
-    font-size:14.5px;font-weight:700;color:var(--ink2);line-height:1.3;white-space:nowrap;
-  }
-  .check-count b{font-size:18px;font-weight:800;color:var(--ink)}
-  .check-count.miss.has{
-    color:#b3261e;background:#f9dedc;border-radius:8px;
-    padding:3px 6px;margin:0 -6px;
-  }
-  .check-count.miss.has b{color:#b3261e}
-  .check-count.miss.none{color:var(--faint);font-weight:600}
-  .check-count.miss.none b{color:var(--faint);font-size:15px}
+  .check-counts span{display:block}
   .back + .check-photo{margin-top:8px}
   .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
   .detail-head b{font-size:16px;margin-right:auto}
@@ -1455,7 +1447,7 @@ var pages = {
     }
 
     /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게.
-       날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 크고 굵게 보여준다.
+       날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 붉은 박스에 두 줄로 보여준다.
        없는 옷 개수는 옷 없이 없음 표시한 자리까지 센다 */
     if (db.checks.length) {
       h += "<h2>체크 기록</h2>" + '<div class="set-grid">' + db.checks.map(function (x, idx) {
@@ -1465,11 +1457,8 @@ var pages = {
           '<button class="set-open" data-act="opencheck" data-id="' + idx +
           '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + '벌">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
-          '<div class="check-counts">' +
-          '<div class="check-count"><span>고른 옷</span><b>' + picked + "벌</b></div>" +
-          '<div class="check-count miss ' + (miss ? "has" : "none") +
-          '"><span>없는 옷</span><b>' + miss + "벌</b></div>" +
-          "</div>" +
+          '<div class="check-counts"><span>고른 옷 ' + picked + "벌</span>" +
+          "<span>없는 옷 " + miss + "벌</span></div>" +
           "</button></div>";
       }).join("") + "</div>";
     }
