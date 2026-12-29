@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1817">
+<meta name="app-version" content="2026-12-29-1849">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -457,28 +457,22 @@
   .sheet{max-height:calc(100dvh - 32px);overflow-y:auto}
   /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
   .set-pic.check-pic>img{object-fit:cover}
-  /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 두 줄로.
-     연한 붉은 박스는 '없는 옷' 줄만, '고른 옷' 줄은 무채색이다.
-     숫자와 '벌'도 나머지 글씨와 같은 크기·굵기로, 각 줄 정중앙 */
-  .check-counts{
-    margin-top:8px;display:flex;flex-direction:column;gap:6px;
-    white-space:nowrap;letter-spacing:-.02em;
-  }
-  .check-counts>span{
-    display:flex;align-items:center;justify-content:center;gap:5px;
-    padding:7px 6px;border-radius:12px;text-align:center;
-    font-size:15.5px;font-weight:700;line-height:1.3;
-  }
-  .check-counts .picked-line{background:var(--soft);color:var(--ink2)}
-  .check-counts .missing-line{background:#f2cfcc;color:#9c3d38}
-  .check-counts small{font-size:inherit;font-weight:inherit}
-  /* 체크 카드에 적어둔 필요한 옷 이름 (개수 줄 아래, 최대 두 줄) */
+  /* 체크 기록 카드: 사진 아래에는 적어둔 필요한 옷 이름만 검정·회색 글씨로
+     보여준다 (고른 옷·없는 옷 개수 박스는 없음, 최대 두 줄) */
   .check-needs{
-    margin-top:6px;font-size:12.5px;font-weight:600;color:#9c3d38;line-height:1.45;
+    margin-top:8px;font-size:13px;font-weight:600;color:var(--ink2);line-height:1.45;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
   }
-  /* 체크 상단 알약 탭: 옷장 분류 알약과 같은 모양, 고른 쪽만 검정 */
-  .check-tabs{margin-bottom:16px}
+  /* 체크 제목 줄: 왼쪽 원래 글씨 위치에 제목을 두고, 바로 옆에 검은 알약
+     버튼 하나만 붙인다. 순위 화면에서는 제목과 알약이 서로 바뀌어
+     같은 자리에서 체크 기록으로 돌아온다 */
+  header.check-head{gap:10px}
+  header.check-head h1{margin-right:0}
+  .check-head .need-pill{
+    flex:none;background:var(--ink);color:#fff;border-radius:99px;
+    padding:9px 15px;min-height:40px;font-size:14px;font-weight:700;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+  }
   /* 필요한 옷 순위 목록 */
   .need-list{display:flex;flex-direction:column;gap:8px}
   .need-row{
@@ -525,6 +519,8 @@
     position:relative;flex:none;width:min(100%,380px,38dvh);aspect-ratio:4/5;margin:0 auto;
     background:var(--surface);border:1px solid var(--line);border-radius:24px;overflow:hidden;
     touch-action:none;transition:width .25s ease;
+    /* 레이어 z-index가 캔버스 밖 알약 도구 바를 덮지 않게 가둔다 */
+    isolation:isolate;
   }
   /* 시트 접음: 시트는 사라지고 캔버스가 화면을 채우게 커지며,
      하단에는 옷장/사진 알약만 남는다 (알약을 누르면 시트가 다시 올라온다) */
@@ -622,6 +618,9 @@
   .set-pic{
     position:relative;aspect-ratio:3/4;background:var(--surface);
     border:1px solid var(--line);border-radius:16px;overflow:hidden;
+    /* 코디 레이어의 z-index가 카드 밖으로 새어 하단 알약 네비를
+       덮지 않도록 카드 안에서만 쌓이게 가둔다 */
+    isolation:isolate;
   }
   .set-pic>img{width:100%;height:100%;object-fit:contain;display:block}
   .set-canvas{position:absolute;inset:0}
@@ -660,7 +659,9 @@
   .stat span{color:var(--sub);font-size:12.5px}
   /* 하단 네비 */
   nav{
-    position:fixed;left:50%;transform:translateX(-50%);z-index:20;
+    /* 옷·코디 이미지에 가려지지 않게 페이지 내용보다 위에 둔다
+       (시트·모달 overlay의 50보다는 아래) */
+    position:fixed;left:50%;transform:translateX(-50%);z-index:45;
     bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
     display:flex;align-items:center;background:var(--ink);padding:6px;border-radius:99px;white-space:nowrap;
     box-shadow:0 10px 30px rgba(0,0,0,.22);
@@ -1132,7 +1133,7 @@ var s = {
   fileMode: "item",       /* item | check | codi-photo */
   pinDraft: "",           /* 체크 화면 핀·보드 링크 입력칸 */
   pin: null,              /* 핀·보드 가져오기 {status, url, kind, img, title, imgs, selected, done, total} */
-  checkTab: "records",    /* 체크 상단 알약 탭: records(체크 기록) | needed(필요한 옷) */
+  checkTab: "records",    /* 체크 보기: records(체크 기록) | needed(필요한 옷 순위) */
   focusNeed: false,       /* 없음으로 표시한 직후 필요한 옷 입력칸에 포커스 */
   checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
   checkPhotoIdx: null,    /* 상세에서 사진만 바꾸는 기록의 인덱스 */
@@ -1498,15 +1499,15 @@ function loadingPage(text) {
     '<p class="login-sub">' + text + "</p></div>";
 }
 
-/* 체크 상단 알약 탭: 옷장 분류 알약과 같은 모양으로 체크 기록 / 필요한 옷 */
-function checkTabsHTML() {
-  return '<div class="chips scroll check-tabs" role="tablist" aria-label="체크 보기">' +
-    '<button data-act="checktab" data-id="records" role="tab" aria-selected="' +
-    (s.checkTab !== "needed") + '" class="' + (s.checkTab !== "needed" ? "on" : "") +
-    '">체크 기록</button>' +
-    '<button data-act="checktab" data-id="needed" role="tab" aria-selected="' +
-    (s.checkTab === "needed") + '" class="' + (s.checkTab === "needed" ? "on" : "") +
-    '">필요한 옷</button></div>';
+/* 체크 제목 줄: 왼쪽 원래 글씨 위치에 '체크 기록', 바로 옆에 '필요한 옷'
+   검은 알약 하나만. 순위 화면에서는 제목이 '필요한 옷'이 되고 알약이
+   '체크 기록'으로 바뀌어 같은 자리에서 돌아온다 */
+function checkHeadHTML() {
+  var needed = s.checkTab === "needed";
+  return '<header class="check-head"><h1>' + (needed ? "필요한 옷" : "체크 기록") + "</h1>" +
+    '<button class="need-pill" data-act="checktab" data-id="' +
+    (needed ? "records" : "needed") + '">' +
+    (needed ? "체크 기록" : "필요한 옷") + "</button></header>";
 }
 /* 필요한 옷 탭: 모든 체크에서 적어둔 이름을 겹치는 횟수 순위대로 */
 function neededHTML() {
@@ -1670,8 +1671,7 @@ var pages = {
       return h;
     }
 
-    var h = head("체크");
-    h += checkTabsHTML();
+    var h = checkHeadHTML();
     if (s.checkTab === "needed") {
       h += neededHTML();
       return h;
@@ -1700,8 +1700,7 @@ var pages = {
     }
 
     /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게.
-       날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 두 줄로 보여준다 (붉은 건 없는 옷 줄만).
-       없는 옷 개수는 옷 없이 없음 표시한 자리까지 센다 */
+       사진 아래에는 적어둔 필요한 옷 이름만 검정·회색 글씨로 보여준다 */
     if (db.checks.length) {
       h += '<div class="set-grid">' + db.checks.map(function (x, idx) {
         var miss = checkMissingCount(x);
@@ -1716,8 +1715,6 @@ var pages = {
           '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + "벌" +
           (needNames.length ? ", 필요한 옷 " + esc(needNames.join(", ")) : "") + '">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
-          '<div class="check-counts"><span class="picked-line">고른 옷 <small>' + picked + "벌</small></span>" +
-          '<span class="missing-line">없는 옷 <small>' + miss + "벌</small></span></div>" +
           (needNames.length
             ? '<div class="check-needs" title="' + esc(needNames.join(", ")) + '">' +
               esc(needNames.join(", ")) + "</div>"
