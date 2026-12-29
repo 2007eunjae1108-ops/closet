@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1854">
+<meta name="app-version" content="2026-12-29-1854-2">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -514,7 +514,10 @@
   .editor{flex:1;min-width:0;display:flex;flex-direction:column;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
   .ed-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex:none}
   .ed-x{width:42px;height:42px;min-height:42px;border-radius:50%;background:none;font-size:21px;line-height:1;padding:0;color:var(--ink2)}
-  .ed-save{background:var(--ink);color:#fff;font-weight:700;border-radius:12px;padding:11px 22px;min-height:42px}
+  .ed-save{background:var(--ink);color:#fff;font-weight:700;border-radius:12px;padding:11px 22px;min-height:42px;flex:none}
+  /* 코디 이름은 들어간 옷 브랜드를 #브랜드로 이은 자동 이름 (가운데, 길면 …) */
+  .ed-name{flex:1;min-width:0;text-align:center;font-size:15px;font-weight:700;color:var(--ink2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px}
+  .ed-name.empty{color:var(--faint);font-weight:600}
   .stage{
     position:relative;flex:none;width:min(100%,380px,38dvh);aspect-ratio:4/5;margin:0 auto;
     background:var(--surface);border:1px solid var(--line);border-radius:24px;overflow:hidden;
@@ -1382,6 +1385,40 @@ function layerHTML(l, interactive, selected) {
   }
   return h + "</div>";
 }
+/* 코디 이름 자동 생성: 들어간 옷들의 브랜드를 #브랜드로 이어 붙인다.
+   같은 브랜드는 한 번만, 브랜드 없는 옷은 건너뛴다 */
+function brandTagName(ids) {
+  var seen = {}, tags = [];
+  (ids || []).forEach(function (id) {
+    var item = find(id);
+    var brand = item && item.brand ? String(item.brand).trim().replace(/^#+/, "").trim() : "";
+    if (!brand) return;
+    var key = brand.toLowerCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    tags.push("#" + brand);
+  });
+  return tags.join(" ");
+}
+/* 저장된 코디 이름: 브랜드 태그가 있으면 그게 이름, 없으면 옛 이름·날짜 */
+function setDisplayName(x) {
+  return brandTagName(x.ids) || x.name || ((x.date || "") + " 코디").trim();
+}
+/* 에디터에서 지금 캔버스에 올라간 옷 기준 자동 이름.
+   불러온 코디 콜라주가 남아 있으면 원래 옷 연결(keepIds)도 포함한다 */
+function editorAutoName(ed) {
+  if (!ed) return "";
+  var ids = [];
+  ed.layers.forEach(function (l) {
+    if (l.itemId && !ids.includes(l.itemId)) ids.push(l.itemId);
+  });
+  if (ed.collageImg && ed.layers.some(function (l) { return l.img === ed.collageImg; })) {
+    (ed.keepIds || []).forEach(function (id) {
+      if (find(id) && !ids.includes(id)) ids.push(id);
+    });
+  }
+  return brandTagName(ids);
+}
 /* 코디 셀 하나 (3열 그리드). 콜라주 이미지가 있으면 그대로,
    없으면 에디터 배치를 축소해서 보여준다. 누르면 에디터로 열린다 */
 function setTile(x, idx) {
@@ -1401,9 +1438,10 @@ function setTile(x, idx) {
   } else {
     pic = "";
   }
-  var title = x.name ? esc(x.name) : esc(x.date || "") + " 코디";
+  var rawTitle = setDisplayName(x);
+  var title = esc(rawTitle);
   return '<div class="set-cell">' +
-    '<button class="set-open" data-act="openset" data-id="' + idx + '" title="길게 누르면 삭제할 수 있어요" aria-label="' + title + ' 코디 열기, 길게 누르면 삭제">' +
+    '<button class="set-open" data-act="openset" data-id="' + idx + '" title="' + title + '" aria-label="' + title + ' 코디 열기, 길게 누르면 삭제">' +
     '<div class="set-pic">' + pic + "</div>" +
     '<div class="set-name">' + title + "</div>" +
     '<div class="set-meta">' + count + "</div></button>" +
@@ -1606,7 +1644,10 @@ var pages = {
     var wardrobe = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M9.8 11v2.4M14.2 11v2.4"/></svg>';
     var photo = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17l4.6-4.2 3.2 2.8 3-2.6L20 17.6"/></svg>';
     var h = '<div class="editor' + (ed.sheetDown ? " sheet-down" : "") + '">';
+    var edName = editorAutoName(ed);
     h += '<div class="ed-head"><button class="ed-x" data-act="closecodi" aria-label="코디 만들기를 닫기">✕</button>' +
+      '<div class="ed-name' + (edName ? "" : " empty") + '" id="edName" title="' + esc(edName) + '">' +
+      esc(edName || "코디") + "</div>" +
       (ed.editIdx != null
         ? '<button class="ed-del" data-act="delset" data-id="' + ed.editIdx + '">삭제</button>'
         : "") +
@@ -1794,6 +1835,14 @@ function stageHTML() {
 function drawLayers() {
   var stage = $("#stage");
   if (stage) stage.innerHTML = stageHTML();
+  /* 옷을 올리거나 지우면 에디터 위 자동 이름도 바로 바뀐다 */
+  var nameEl = $("#edName");
+  if (nameEl && s.editor) {
+    var n = editorAutoName(s.editor);
+    nameEl.textContent = n || "코디";
+    nameEl.title = n;
+    nameEl.classList.toggle("empty", !n);
+  }
 }
 function findLayer(uid) {
   return s.editor && s.editor.layers.find(function (l) { return l.uid === uid; });
@@ -2907,9 +2956,11 @@ document.addEventListener("click", function (e) {
       });
       var target = ed.editIdx != null ? db.sets[ed.editIdx] : null;
       if (target && target.id === ed.editId) {
-        /* 기존 코디 수정: 이름·날짜는 두고 배치만 바꾼다.
+        /* 기존 코디 수정: 날짜는 두고 배치와 자동 이름(#브랜드)을 바꾼다.
            옛 콜라주는 지워야 목록 미리보기에 새 배치가 보인다 */
         target.ids = ids;
+        var autoName = brandTagName(ids);
+        if (autoName) target.name = autoName;
         target.layout = layout;
         target.ratio = ratio;
         delete target.img;
@@ -2920,7 +2971,8 @@ document.addEventListener("click", function (e) {
         toast("코디를 수정했어요");
       } else {
         db.sets.unshift({
-          id: Date.now(), date: today(), ids: ids, ratio: ratio, layout: layout
+          id: Date.now(), date: today(), name: brandTagName(ids),
+          ids: ids, ratio: ratio, layout: layout
         });
         save();
         s.editor = null;
