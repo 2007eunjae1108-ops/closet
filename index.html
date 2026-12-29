@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1922-1">
+<meta name="app-version" content="2026-12-29-1942-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -1149,7 +1149,8 @@ function normalizeDb(saved) {
       x.ids = idList(x.ids || x.itemIds);
       x.missing = idList(x.missing || x.missingIds);
       x.missingSlots = idList(x.missingSlots);
-      if (!x.date && x.created) x.date = dateLabel(x.created);
+      if (x.date) x.date = dateLabel(x.date);
+      else if (x.created) x.date = dateLabel(x.created);
       delete x.itemIds; delete x.missingIds;
       return buildCheckSlots(x, out.items);
     });
@@ -1162,9 +1163,18 @@ function idList(v) {
     return String(x && typeof x === "object" ? (x.id != null ? x.id : x.itemId) : x);
   }).filter(function (x) { return x && x !== "undefined" && x !== "null"; });
 }
+/* 날짜는 사이트 전체에서 하이픈 형식(2026-12-29)으로 통일한다.
+   옛 점 형식(2026. 12. 29.)으로 저장된 값도 불러올 때 이 형식으로 바꾼다 */
 function dateLabel(v) {
+  if (v == null || v === "") return "";
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  if (typeof v === "string") {
+    var m = v.trim().match(/^(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})\.?$/);
+    if (m) return m[1] + "-" + pad(+m[2]) + "-" + pad(+m[3]);
+  }
   var d = new Date(v);
-  return isNaN(d) ? String(v) : d.toLocaleDateString("ko-KR");
+  if (isNaN(d)) return String(v);
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 }
 /* 코디: 파일 형식(itemIds, layout[].id, name, created, 콜라주 img)을
    사이트 형식(ids, layout[].itemId, date)으로 바꾼다.
@@ -1193,6 +1203,15 @@ function migrateSet(x, idx) {
     });
   }
   if (!o.date && o.created) o.date = dateLabel(o.created);
+  else if (o.date) o.date = dateLabel(o.date);
+  if (o.created) o.created = dateLabel(o.created);
+  /* 옛 이름에 점 날짜가 박혀 있으면(예: 2026. 12. 29. 코디) 하이픈으로 바꾼다 */
+  if (typeof o.name === "string") {
+    o.name = o.name.replace(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?/g,
+      function (_, y, mo, da) {
+        return y + "-" + (mo.length < 2 ? "0" : "") + mo + "-" + (da.length < 2 ? "0" : "") + da;
+      });
+  }
   if (!o.ratio && o.img) o.ratio = 0.75; /* 에이클로젯 콜라주는 450x600 */
   delete o.itemIds; delete o.items;
   return o;
@@ -1272,9 +1291,11 @@ function migrateItem(i, idx) {
   if (typeof i.detail === "string" && i.detail.trim()) addTags([i.detail.trim()]);
   o.features = features;
 
-  if (!o.created) {
+  if (o.created) {
+    o.created = dateLabel(o.created);
+  } else {
     o.created = (typeof i.id === "number" && i.id > 1e12)
-      ? new Date(i.id).toLocaleDateString("ko-KR") : "";
+      ? dateLabel(i.id) : "";
   }
   delete o.season; delete o.detail; delete o.origImg; delete o.hiImg;
   delete o.fit; delete o.pattern; delete o.material;
@@ -1310,7 +1331,7 @@ function esc(t) {
   });
 }
 function find(id) { return db.items.find(function (i) { return i.id === id; }); }
-function today() { return new Date().toLocaleDateString("ko-KR"); }
+function today() { return dateLabel(new Date()); }
 var toastTimer = null;
 function toast(msg) {
   var el = $("#toast");
@@ -1819,9 +1840,7 @@ var pages = {
         view.scale + '" aria-label="사진 크기">' +
         '<span class="img-scale-val" id="imgScaleVal">' +
         Math.round(view.scale * 100) + "%</span>" +
-        '<button data-act="resetview">처음으로</button></div>' +
-        '<p class="hint">사진을 끌어서 위치를 옮기고, 두 손가락을 벌리거나 크기 막대로 ' +
-        "크기를 맞춰요. 저장하면 옷장 목록에도 이 위치로 고정돼요.</p>";
+        '<button data-act="resetview">처음으로</button></div>';
     }
     if (!s.busy && o.origImg) {
       h += '<div class="row"><button data-act="togglebg">' +
@@ -3475,7 +3494,7 @@ document.addEventListener("click", function (e) {
       clean.imgView = normImgView(clean.imgView);
       if (!clean.imgView) delete clean.imgView;
       if (!Array.isArray(clean.color)) clean.color = clean.color ? [clean.color] : [];
-      if (!clean.created) clean.created = today();
+      clean.created = clean.created ? dateLabel(clean.created) : today();
       var n = db.items.findIndex(function (i) { return i.id === clean.id; });
       if (n < 0) db.items.unshift(clean); else db.items[n] = clean;
       save();
