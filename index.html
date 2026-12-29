@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1910-1">
+<meta name="app-version" content="2026-12-29-1920-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -1238,7 +1238,7 @@ function migrateItem(i, idx) {
     o.created = (typeof i.id === "number" && i.id > 1e12)
       ? new Date(i.id).toLocaleDateString("ko-KR") : "";
   }
-  delete o.season; delete o.detail; delete o.origImg;
+  delete o.season; delete o.detail; delete o.origImg; delete o.hiImg;
   delete o.fit; delete o.pattern; delete o.material;
   return o;
 }
@@ -2519,25 +2519,69 @@ function loadImage(src) {
     im.src = src;
   });
 }
-/* 사진을 maxPx 이하로 줄여 dataURL로 만든다 */
-function shrink(file, maxPx) {
-  var url = URL.createObjectURL(file);
+/* 사진을 maxPx 이하로 줄여 dataURL로 만든다. 입력은 파일·Blob·dataURL 모두 가능 */
+function shrink(file, maxPx, quality) {
+  var isDataUrl = typeof file === "string";
+  var url = isDataUrl ? file : URL.createObjectURL(file);
   return loadImage(url).then(function (im) {
     var r = Math.min(1, maxPx / Math.max(im.width, im.height));
     var c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(im.width * r));
     c.height = Math.max(1, Math.round(im.height * r));
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(url);
-    return c.toDataURL("image/webp", 0.85);
+    if (!isDataUrl) URL.revokeObjectURL(url);
+    return c.toDataURL("image/webp", quality || 0.85);
   });
 }
-/* AI 배경 제거 (@imgly/background-removal). 실패하면 호출 쪽에서 원본을 쓴다 */
+/* AI 배경 제거 (@imgly/background-removal).
+   기본값인 중간 모델(isnet_fp16)은 흰 배경의 회색·연한 옷을 배경으로
+   오인해 옷 색까지 같이 날리는 경우가 있어, 가장 크고 정확한
+   isnet(large) 모델을 쓴다. 처음 한 번은 모델 다운로드가 더 오래 걸린다.
+   큰 모델이 기기 메모리 등으로 실패하면 중간 모델로 한 번 더 시도하고,
+   그래도 실패하면 호출 쪽에서 원본을 쓴다 */
+var bgRemovalModule = null;
 function aiRemoveBg(input) {
-  return import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm")
-    .then(function (m) { return m.removeBackground(input); })
-    .then(function (out) { return shrink(out, 560); })
-    .then(trimTransparent);
+  if (!bgRemovalModule) {
+    bgRemovalModule = import("https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm")
+      .catch(function (err) { bgRemovalModule = null; throw err; });
+  }
+  return bgRemovalModule.then(function (m) {
+    var config = {
+      model: "isnet",
+      output: { format: "image/png", quality: 1, type: "foreground" }
+    };
+    return m.removeBackground(input, config).catch(function (err) {
+      console.error("큰 모델 실패, 중간 모델로 재시도", err);
+      config.model = "isnet_fp16";
+      return m.removeBackground(input, config);
+    });
+  })
+    /* 큰 화면에서 투명도를 다듬은 뒤 최종 크기로 줄여야 가장자리가 부드럽다 */
+    .then(function (out) { return shrink(out, 900, 0.92); })
+    .then(hardenAlpha)
+    .then(trimTransparent)
+    .then(function (cut) { return shrink(cut, 560, 0.9); });
+}
+/* 모델이 옷 안쪽을 반투명하게 남기면 밝은 배경 위에서 옷 색이 날아간 것처럼
+   보인다. 어느 정도 이상 옷으로 판단된 픽셀은 완전히 불투명하게 굳히고,
+   배경 쪽 희미한 잔상은 지워서 옷 색을 그대로 살린다 */
+function hardenAlpha(dataUrl) {
+  return loadImage(dataUrl).then(function (im) {
+    var c = document.createElement("canvas");
+    c.width = im.width; c.height = im.height;
+    var ctx = c.getContext("2d");
+    ctx.drawImage(im, 0, 0);
+    var imageData = ctx.getImageData(0, 0, c.width, c.height);
+    var d = imageData.data;
+    for (var j = 3; j < d.length; j += 4) {
+      var a = d[j] / 255;
+      var t = (a - 0.12) / 0.3; /* 0.42 이상이면 옷으로 확정 */
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      d[j] = Math.round(255 * t * t * (3 - 2 * t));
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return c.toDataURL("image/webp", 0.92);
+  }).catch(function () { return dataUrl; });
 }
 /* 투명 여백을 잘라 옷이 셀을 꽉 채우게 한다 */
 function trimTransparent(dataUrl) {
@@ -2626,15 +2670,20 @@ $("#file").addEventListener("change", function (e) {
     seasons: [], features: []
   };
   s.page = "edit";
-  s.busy = "배경 지우는 중… 처음엔 오래 걸려요";
+  s.busy = "배경 지우는 중… 정확 모드라 처음엔 오래 걸려요";
   render();
   shrink(f, 560).then(function (img) {
     o.origImg = img;
+    /* 다시 배경을 지울 때 쓸 고해상도 원본은 메모리에만 둔다 (저장 안 함).
+       560px로 줄인 사진으로 다시 지우면 회색 옷 경계가 뭉개져 품질이 떨어진다 */
+    return shrink(f, 1280, 0.92).then(function (hi) { o.hiImg = hi; })
+      .catch(function () { /* 고해상도를 못 만들어도 배경 제거는 계속한다 */ });
+  }).then(function () {
     return aiRemoveBg(f).then(function (cut) {
       o.img = cut; o.bgRemoved = true;
     }).catch(function (err) {
       console.error(err);
-      o.img = img; o.bgRemoved = false;
+      o.img = o.origImg; o.bgRemoved = false;
       toast("배경을 못 지워서 원본 사진을 넣었어요");
     });
   }).then(function () {
@@ -3271,7 +3320,7 @@ document.addEventListener("click", function (e) {
     case "saveitem": {
       if (!o || !o.img) break;
       var clean = JSON.parse(JSON.stringify(o));
-      delete clean.origImg; delete clean.bgRemoved;
+      delete clean.origImg; delete clean.hiImg; delete clean.bgRemoved;
       if (!Array.isArray(clean.color)) clean.color = clean.color ? [clean.color] : [];
       if (!clean.created) clean.created = today();
       var n = db.items.findIndex(function (i) { return i.id === clean.id; });
@@ -3287,8 +3336,8 @@ document.addEventListener("click", function (e) {
       if (o.bgRemoved) {
         o.img = o.origImg; o.bgRemoved = false; render();
       } else {
-        s.busy = "배경 지우는 중… 처음엔 오래 걸려요"; render();
-        fetch(o.origImg).then(function (r) { return r.blob(); })
+        s.busy = "배경 지우는 중… 정확 모드라 처음엔 오래 걸려요"; render();
+        fetch(o.hiImg || o.origImg).then(function (r) { return r.blob(); })
           .then(aiRemoveBg)
           .then(function (cut) {
             o.img = cut; o.bgRemoved = true; s.busy = ""; render();
