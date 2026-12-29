@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1901-1">
+<meta name="app-version" content="2026-12-29-1910-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -510,9 +510,24 @@
     background:var(--surface);border:1px solid var(--line);border-radius:18px;
     text-align:center;color:var(--sub);padding:44px 20px;line-height:1.7;font-size:14.5px;
   }
-  /* 자리 시트에서 없음일 때 적는 필요한 옷 이름 */
+  /* 자리 시트에서 없음일 때 적는 필요한 옷 이름. 한 자리에 여러 벌이면
+     입력칸을 줄마다 하나씩 두고 아래 버튼으로 줄을 늘린다 */
   .need-field{margin-top:12px}
   .need-field label{display:block;font-size:13px;font-weight:700;color:var(--ink2);margin:0 2px 7px}
+  .need-rows{display:flex;flex-direction:column;gap:8px}
+  .need-input-row{display:flex;gap:8px;align-items:center}
+  .need-input-row input{flex:1;min-width:0}
+  .need-del{
+    flex:none;width:40px;height:40px;min-height:40px;border-radius:50%;
+    background:var(--soft);color:var(--sub);padding:0;font-size:17px;line-height:1;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .need-add{
+    margin-top:8px;border-radius:99px;background:var(--surface);
+    border:1px dashed #c9c9c9;color:var(--ink2);padding:8px 13px;min-height:38px;
+    font-size:13.5px;font-weight:600;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1;
+  }
   .slot-text span.need-name{color:#9c3d38;font-weight:700}
   .back + .check-photo{margin-top:8px}
   .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
@@ -794,12 +809,17 @@ var SEASONS = ["봄", "여름", "가을", "겨울", "간절기"];
 
 /* 체크 자리: 사진 옆에 뜨는 상의·하의·아우터·신발·기타 슬롯.
    자리마다 {ids:[고른 옷], missingIds:[그중 없는 옷], missing:옷 없이 없음 표시,
-   need:없을 때 사용자가 적어둔 필요한 옷 이름(예: 검정 벨트), hidden:자리 삭제 여부}. 삭제한 자리는 hidden으로 기록에 같이 저장돼 다시 열어도
+   needs:[없을 때 적어둔 필요한 옷 이름들(예: 흰 티, 검정 가디건)],
+   need:needs의 첫 이름(옛 단일 이름 형식과 호환용), hidden:자리 삭제 여부}.
+   삭제한 자리는 hidden으로 기록에 같이 저장돼 다시 열어도
    숨은 채로 남고, 다시 추가하면 골라 뒀던 옷까지 그대로 돌아온다.
-   기존 checks의 ids·missing은 자리에서 파생해 같이 저장하므로 옛 데이터와 호환되고,
+   기존 checks의 ids·missing·needs는 자리에서 파생해 같이 저장하므로 옛 데이터와 호환되고,
    옷 없이 없음으로 표시한 자리는 missingSlots(분류 목록)로 남겨 개수를 센다. */
 var CHECK_SLOTS = ["상의", "하의", "아우터", "신발", "기타"];
-function emptySlot() { return { ids: [], missingIds: [], missing: false, need: "", hidden: false }; }
+var MAX_SLOT_NEEDS = 10; /* 한 자리에 적을 수 있는 필요한 옷 최대 벌수 */
+function emptySlot() {
+  return { ids: [], missingIds: [], missing: false, need: "", needs: [], hidden: false };
+}
 function emptyCheckSlots() {
   var o = {};
   CHECK_SLOTS.forEach(function (c) { o[c] = emptySlot(); });
@@ -819,7 +839,15 @@ function normalizeSlot(v) {
       slot.missingIds = slot.ids.slice();
     }
     slot.missing = !!v.missing && !slot.ids.length;
+    /* 필요한 옷: 새 형식 needs 배열을 쓰고, 옛 단일 이름 need만 있으면
+       한 벌짜리 목록으로 바꾼다 */
+    if (Array.isArray(v.needs)) {
+      slot.needs = v.needs.map(function (n) {
+        return typeof n === "string" ? n : "";
+      }).slice(0, MAX_SLOT_NEEDS);
+    }
     slot.need = typeof v.need === "string" ? v.need : "";
+    normalizeSlotNeeds(slot);
     slot.hidden = !!v.hidden;
   }
   return slot;
@@ -844,24 +872,67 @@ function hiddenCheckSlotCats(x) {
     return !!(x.slots && x.slots[c] && x.slots[c].hidden);
   });
 }
-/* 자리 → ids·missing·missingSlots 파생 (저장 형식을 옛것과 맞춘다) */
-function slotNeedName(slot) {
-  return slot && typeof slot.need === "string"
-    ? slot.need.trim().replace(/\s+/g, " ") : "";
+/* 필요한 옷 이름 정리: 앞뒤·겹친 공백을 다듬고 빈 칸은 뺀다 */
+function cleanNeedName(v) {
+  return typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
 }
+/* 자리의 needs·need를 한 모양으로 맞춘다. needs가 기준이고 need는
+   첫 이름으로 따라간다. needs에 적힌 이름이 하나도 없는데 옛 need만
+   남아 있으면 그 이름을 한 벌로 살린다. 입력 중인 빈 줄("")은 그대로 둬서
+   새로 늘린 입력칸이 저장·다시 그리기에 사라지지 않게 한다 */
+function normalizeSlotNeeds(slot) {
+  if (!slot || typeof slot !== "object") return slot;
+  if (!Array.isArray(slot.needs)) {
+    slot.needs = cleanNeedName(slot.need) ? [slot.need] : [];
+  } else {
+    slot.needs = slot.needs.map(function (n) {
+      return typeof n === "string" ? n : "";
+    }).slice(0, MAX_SLOT_NEEDS);
+    if (!slot.needs.some(function (n) { return cleanNeedName(n); }) &&
+        cleanNeedName(slot.need)) {
+      slot.needs = [slot.need];
+    }
+  }
+  var names = slotNeedNames(slot);
+  slot.need = names.length ? names[0] : "";
+  return slot;
+}
+/* 자리에 적어둔 필요한 옷 이름 목록 (빈 칸 제외, 적은 순서대로) */
+function slotNeedNames(slot) {
+  if (!slot) return [];
+  var raw = Array.isArray(slot.needs) && slot.needs.length
+    ? slot.needs
+    : (typeof slot.need === "string" && slot.need ? [slot.need] : []);
+  return raw.map(cleanNeedName).filter(Boolean);
+}
+function slotNeedName(slot) {
+  var names = slotNeedNames(slot);
+  return names.length ? names[0] : "";
+}
+/* 필요한 옷 목록을 바꾸고 옛 need 칸까지 같이 맞춘다 */
+function setSlotNeeds(slot, list) {
+  slot.needs = (list || []).slice(0, MAX_SLOT_NEEDS);
+  /* 옛 need로 되돌아가지 않도록 새 목록에서 바로 첫 이름을 구한다
+     (목록을 비웠는데 지운 이름이 need에서 되살아나면 안 된다) */
+  var names = slot.needs.map(cleanNeedName).filter(Boolean);
+  slot.need = names.length ? names[0] : "";
+}
+/* 자리 → ids·missing·missingSlots·needs 파생 (저장 형식을 옛것과 맞춘다) */
 function syncCheckDerived(x) {
   var ids = [], missing = [], missingSlots = [], needs = [];
   visibleCheckSlotCats(x).forEach(function (c) {
     var slot = x.slots[c];
     if (!slot) return;
+    normalizeSlotNeeds(slot);
     slot.ids.forEach(function (id) { if (!ids.includes(id)) ids.push(id); });
     slot.missingIds.forEach(function (id) {
       if (slot.ids.includes(id) && !missing.includes(id)) missing.push(id);
     });
     if (slot.missing && !slot.ids.length) missingSlots.push(c);
     /* 적어둔 필요한 옷 이름은 없음 표시가 켜진 자리만 파생 값에 남긴다 */
-    var needName = slotNeedName(slot);
-    if (needName && (slot.missing || slot.missingIds.length)) needs.push(needName);
+    if (slot.missing || slot.missingIds.length) {
+      slotNeedNames(slot).forEach(function (name) { needs.push(name); });
+    }
   });
   x.ids = ids;
   x.missing = missing;
@@ -891,6 +962,28 @@ function buildCheckSlots(x, items) {
       if (!slots[c]) slots[c] = emptySlot();
       if (!slots[c].ids.length) slots[c].missing = true;
     });
+    /* 자리 없이 필요한 옷 이름 목록만 남은 옛 기록: 없음 자리들에
+       순서대로 나눠 넣어 이름이 사라지지 않게 한다. 없음 자리가
+       없으면 기타 자리에 없음으로 넣어 둔다 */
+    var legacyNeeds = (Array.isArray(x.needs) ? x.needs : [])
+      .map(cleanNeedName).filter(Boolean);
+    if (legacyNeeds.length) {
+      var missCats = Object.keys(slots).filter(function (c) {
+        return slots[c].missing || slots[c].missingIds.length;
+      });
+      if (!missCats.length) {
+        slots["기타"].missing = !slots["기타"].ids.length;
+        if (slots["기타"].ids.length) {
+          slots["기타"].missingIds = slots["기타"].ids.slice();
+        }
+        missCats = ["기타"];
+      }
+      legacyNeeds.forEach(function (name, i) {
+        var cat = missCats[Math.min(i, missCats.length - 1)];
+        slots[cat].needs.push(name);
+      });
+      missCats.forEach(function (c) { normalizeSlotNeeds(slots[c]); });
+    }
   }
   x.slots = slots;
   return syncCheckDerived(x);
@@ -912,25 +1005,38 @@ function cloneCheckSlots(x) {
 function slotIsMissing(slot) {
   return !!(slot && (slot.missing || slot.missingIds.length));
 }
-/* 없는 옷 개수: 없는 옷으로 표시한 옷 + 옷 없이 없음 표시한 자리 */
+/* 한 자리의 없는 옷 개수: 없음 표시한 옷 수와 적어둔 필요한 옷 수 중
+   큰 쪽. 상의 자리에 흰 티·검정 가디건 두 벌을 적으면 2벌로 센다 */
+function slotMissingCount(slot) {
+  if (!slotIsMissing(slot)) return 0;
+  var marked = slot.missingIds.length + (slot.missing ? 1 : 0);
+  return Math.max(marked, slotNeedNames(slot).length);
+}
+/* 없는 옷 개수: 자리마다 위 기준으로 합친다 */
 function checkMissingCount(x) {
   if (!x) return 0;
   ensureCheckSlots(x);
-  return x.missing.length + x.missingSlots.length;
+  return visibleCheckSlotCats(x).reduce(function (n, c) {
+    return n + slotMissingCount(x.slots[c]);
+  }, 0);
 }
-/* 한 체크에서 이름까지 적어둔 필요한 옷 [{name, cat}] (보이는 자리만) */
+/* 한 체크에서 이름까지 적어둔 필요한 옷 [{name, cat}] (보이는 자리만,
+   한 자리에 여러 벌이면 적은 순서대로 전부) */
 function checkNeedEntries(x) {
   if (!x) return [];
   ensureCheckSlots(x);
   var out = [];
   visibleCheckSlotCats(x).forEach(function (c) {
     var slot = x.slots[c];
-    var name = slotNeedName(slot);
-    if (slot && name && slotIsMissing(slot)) out.push({ name: name, cat: c });
+    if (!slot || !slotIsMissing(slot)) return;
+    slotNeedNames(slot).forEach(function (name) {
+      out.push({ name: name, cat: c });
+    });
   });
   return out;
 }
-/* 모든 체크의 필요한 옷을 겹치는 횟수 순위대로 모은다.
+/* 모든 체크의 필요한 옷을 겹치는 횟수 순위대로 모은다. 한 자리에
+   여러 벌 적었으면 벌마다 한 번씩 센다.
    이름 없이 없음으로만 표시한 개수는 따로 세어 알려준다 */
 function neededClothes() {
   var byKey = {}, list = [], unnamed = 0;
@@ -939,18 +1045,18 @@ function neededClothes() {
     visibleCheckSlotCats(x).forEach(function (c) {
       var slot = x.slots[c];
       if (!slot || !slotIsMissing(slot)) return;
-      var name = slotNeedName(slot);
-      if (!name) {
-        unnamed += slot.missingIds.length + (slot.missing ? 1 : 0);
-        return;
-      }
-      var key = name.toLowerCase();
-      if (!byKey[key]) {
-        byKey[key] = { name: name, count: 0, cats: [], order: list.length };
-        list.push(byKey[key]);
-      }
-      byKey[key].count += 1;
-      if (!byKey[key].cats.includes(c)) byKey[key].cats.push(c);
+      var names = slotNeedNames(slot);
+      /* 이름 적은 벌수를 뺀 나머지가 이름 없는 없음 표시 */
+      unnamed += Math.max(0, slotMissingCount(slot) - names.length);
+      names.forEach(function (name) {
+        var key = name.toLowerCase();
+        if (!byKey[key]) {
+          byKey[key] = { name: name, count: 0, cats: [], order: list.length };
+          list.push(byKey[key]);
+        }
+        byKey[key].count += 1;
+        if (!byKey[key].cats.includes(c)) byKey[key].cats.push(c);
+      });
     });
   });
   list.sort(function (a, b) {
@@ -994,7 +1100,7 @@ function clearSlot(slot) {
   slot.ids = [];
   slot.missingIds = [];
   slot.missing = false;
-  slot.need = "";
+  setSlotNeeds(slot, []);
 }
 
 
@@ -1151,7 +1257,7 @@ var s = {
   pinDraft: "",           /* 체크 화면 핀·보드 링크 입력칸 */
   pin: null,              /* 핀·보드 가져오기 {status, url, kind, img, title, imgs, selected, done, total} */
   checkTab: "records",    /* 체크 보기: records(체크 기록) | needed(필요한 옷 순위) */
-  focusNeed: false,       /* 없음으로 표시한 직후 필요한 옷 입력칸에 포커스 */
+  focusNeed: false,       /* 필요한 옷 입력칸 포커스할 줄 번호 (false면 없음) */
   checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
   checkNeedsOpen: {},     /* 체크 카드에서 필요한 옷 이름 펼친 기록 (인덱스 → true) */
   checkPhotoIdx: null,    /* 상세에서 사진만 바꾸는 기록의 인덱스 */
@@ -1233,22 +1339,54 @@ function slotIcon(cat) {
   return '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="' +
     (paths[cat] || paths["기타"]) + '"/>' + extra + "</svg>";
 }
-/* 자리 카드: 고른 옷이 여러 벌이면 벌 수만큼 칸이 나뉘어
-   각각 옷 사진과 이름이 뜬다. 비었거나 옷 없이 없음 표시한 자리는 한 칸 */
+/* 자리 카드 목록: 고른 옷이 여러 벌이면 벌 수만큼 칸이 나뉘고,
+   필요한 옷도 여러 벌 적었으면 벌 수만큼 칸이 나뉘어 각각 이름이 뜬다.
+   없음 표시한 옷 칸에는 적은 이름을 순서대로 하나씩 붙이고, 남는 이름은
+   실루엣 칸으로 따로 뜬다. 비었거나 이름 없이 없음 표시한 자리는 한 칸 */
+function slotCards(slot) {
+  slot = slot || emptySlot();
+  normalizeSlotNeeds(slot);
+  var needEntries = (slot.needs || []).map(function (n, i) {
+    return { name: cleanNeedName(n), idx: i };
+  }).filter(function (e) { return e.name; });
+  var cards = [], needPos = 0;
+  slot.ids.forEach(function (id) {
+    var missing = slot.missingIds.includes(id);
+    var entry = missing && needPos < needEntries.length
+      ? needEntries[needPos++] : null;
+    cards.push({
+      kind: "item", itemId: id, missing: missing,
+      needName: entry ? entry.name : "", needIdx: entry ? entry.idx : -1
+    });
+  });
+  if (slotIsMissing(slot)) {
+    needEntries.slice(needPos).forEach(function (e) {
+      cards.push({
+        kind: "need", itemId: null, missing: true,
+        needName: e.name, needIdx: e.idx
+      });
+    });
+  }
+  if (!cards.length) {
+    cards.push({
+      kind: slot.missing ? "missing" : "empty", itemId: null,
+      missing: !!slot.missing, needName: "", needIdx: -1
+    });
+  }
+  return cards;
+}
 function checkSlotHTML(x, cat) {
   var slot = x.slots[cat] || emptySlot();
-  if (slot.ids.length) {
-    return slot.ids.map(function (id) {
-      return checkSlotCardHTML(cat, slot, id);
-    }).join("");
-  }
-  return checkSlotCardHTML(cat, slot, null);
+  return slotCards(slot).map(function (card) {
+    return checkSlotCardHTML(cat, slot, card);
+  }).join("");
 }
-function checkSlotCardHTML(cat, slot, itemId) {
+function checkSlotCardHTML(cat, slot, card) {
+  var itemId = card.itemId;
   var item = itemId ? find(itemId) : null;
-  var missing = itemId ? slot.missingIds.includes(itemId) : !!slot.missing;
-  var needName = missing ? slotNeedName(slot) : "";
-  var filled = !!itemId;
+  var missing = !!card.missing;
+  var needName = card.needName || "";
+  var filled = card.kind === "item";
   var pic, text, itemName = "";
   if (item) {
     pic = '<img src="' + item.img + '" alt="">';
@@ -1273,15 +1411,23 @@ function checkSlotCardHTML(cat, slot, itemId) {
               : (missing ? (needName ? "필요한 옷 " + needName : "없음으로 표시됨")
                          : (filled ? text : "비어 있음"))) +
     ", 눌러서 고르기";
-  /* ×는 이 칸만 지운다: 옷이 든 칸은 그 옷만 빼고,
-     빈 칸·없음 칸은 자리 자체를 숨긴다(아래에서 다시 추가 가능) */
-  var del = filled
-    ? '<button class="slot-del" data-act="delslotitem" data-id="' + esc(cat) +
+  /* ×는 이 칸만 지운다: 옷이 든 칸은 그 옷만, 필요한 옷 칸은 그 이름만 빼고,
+     빈 칸·이름 없는 없음 칸은 자리 자체를 숨긴다(아래에서 다시 추가 가능) */
+  var del;
+  if (filled) {
+    del = '<button class="slot-del" data-act="delslotitem" data-id="' + esc(cat) +
       '" data-item="' + esc(itemId) + '" aria-label="' +
       esc(cat + " 자리에서 " + (itemName || "이 옷") + " 빼기") +
-      '" title="이 옷 빼기">×</button>'
-    : '<button class="slot-del" data-act="delslot" data-id="' + esc(cat) +
+      '" title="이 옷 빼기">×</button>';
+  } else if (card.kind === "need") {
+    del = '<button class="slot-del" data-act="delneed" data-id="' + esc(cat) +
+      '" data-idx="' + card.needIdx + '" aria-label="' +
+      esc(cat + " 자리 필요한 옷 " + needName + " 빼기") +
+      '" title="이 필요한 옷 빼기">×</button>';
+  } else {
+    del = '<button class="slot-del" data-act="delslot" data-id="' + esc(cat) +
       '" aria-label="' + esc(cat) + ' 자리 삭제" title="' + esc(cat) + ' 자리 삭제">×</button>';
+  }
   return '<div class="check-slot-wrap">' +
     '<button class="check-slot' + (filled ? " filled" : "") +
     (missing ? " missing" : "") + (!filled && !missing ? " empty" : "") +
@@ -1301,10 +1447,10 @@ function checkBoardHTML(x, alt) {
   ensureCheckSlots(x);
   var visible = visibleCheckSlotCats(x);
   var hidden = hiddenCheckSlotCats(x);
-  /* 칸 수: 여러 벌 고른 분류는 벌 수만큼 칸이 나뉘므로 그만큼 센다 */
+  /* 칸 수: 고른 옷·필요한 옷이 여러 벌인 분류는 벌 수만큼 칸이 나뉘므로
+     실제 카드 수로 센다 */
   var cardCount = visible.reduce(function (n, c) {
-    var slot = x.slots[c];
-    return n + Math.max(1, slot ? slot.ids.length : 0);
+    return n + slotCards(x.slots[c]).length;
   }, 0);
   var h = '<div class="check-board' + (visible.length ? "" : " no-slots") +
     '" data-count="' + cardCount + '">' +
@@ -1768,11 +1914,9 @@ var pages = {
       h += '<div class="set-grid check-grid">' + db.checks.map(function (x, idx) {
         var miss = checkMissingCount(x);
         var picked = x.ids.length;
-        /* 적어둔 필요한 옷 이름 (중복은 한 번만) */
-        var needNames = [];
-        checkNeedEntries(x).forEach(function (e) {
-          if (!needNames.includes(e.name)) needNames.push(e.name);
-        });
+        /* 적어둔 필요한 옷 이름: 한 자리에 여러 벌이면 벌 수만큼 전부
+           세고 펼쳤을 때도 한 줄씩 보여준다 */
+        var needNames = checkNeedEntries(x).map(function (e) { return e.name; });
         var needsOpen = !!s.checkNeedsOpen[idx];
         var chev = '<svg class="chev" viewBox="0 0 12 8" fill="none" stroke="currentColor" ' +
           'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -2249,17 +2393,44 @@ function renderModal() {
       var shown = m.sub
         ? catItems.filter(function (i) { return i.sub === m.sub; }) : catItems;
       var missOn = slotIsMissing(cslot);
-      var slotEmpty = !cslot.ids.length && !cslot.missing && !slotNeedName(cslot);
+      normalizeSlotNeeds(cslot);
+      var slotEmpty = !cslot.ids.length && !cslot.missing &&
+        !slotNeedNames(cslot).length;
       body = "<h2>" + esc(m.cat) + " 자리</h2>" +
-        "<p>내 옷이 있으면 눌러서 넣고, 없으면 없음으로 표시하고 뭐가 없는지 적어둬요. 여러 벌도 넣을 수 있어요.</p>" +
+        "<p>내 옷이 있으면 눌러서 넣고, 없으면 없음으로 표시하고 뭐가 없는지 적어둬요. 내 옷도 필요한 옷도 여러 벌 넣을 수 있어요.</p>" +
         '<div class="slot-actions">' +
         '<button class="toggle' + (missOn ? " on" : "") + '" data-act="slotmissing" aria-pressed="' + missOn + '">' +
         '<span class="box">' + (missOn ? "✓" : "") + "</span>없음</button>" +
         '<button class="toggle" data-act="slotclear"' + (slotEmpty ? " disabled" : "") + ">비우기</button></div>";
       if (missOn) {
-        body += '<div class="need-field"><label for="needInput">필요한 옷</label>' +
-          '<input type="text" id="needInput" maxlength="40" placeholder="예: 검정 벨트" ' +
-          'autocapitalize="none" spellcheck="false" value="' + esc(cslot.need || "") + '"></div>';
+        /* 필요한 옷은 벌마다 입력칸 한 줄. 아래 버튼이나 엔터로 줄을 늘린다 */
+        var needRows = cslot.needs.length ? cslot.needs : [""];
+        var needExample = {
+          "상의": "예: 흰 티", "하의": "예: 흰 스커트",
+          "아우터": "예: 검정 재킷", "신발": "예: 검정 로퍼",
+          "기타": "예: 검정 벨트"
+        }[m.cat] || "필요한 옷 이름";
+        body += '<div class="need-field"><label for="needInput0">필요한 옷</label>' +
+          '<div class="need-rows">' +
+          needRows.map(function (name, i) {
+            var showDel = needRows.length > 1 || cleanNeedName(name);
+            return '<div class="need-input-row">' +
+              '<input type="text" class="need-input" id="needInput' + i +
+              '" data-idx="' + i + '" maxlength="40" placeholder="' +
+              esc(i === 0 ? needExample : "또 필요한 옷") + '" ' +
+              'aria-label="필요한 옷 ' + (i + 1) + '" ' +
+              'autocapitalize="none" spellcheck="false" value="' + esc(name) + '">' +
+              (showDel
+                ? '<button class="need-del" data-act="delneedrow" data-idx="' + i +
+                  '" aria-label="필요한 옷 ' + (i + 1) + '줄 지우기" ' +
+                  'title="이 줄 지우기">×</button>'
+                : "") +
+              "</div>";
+          }).join("") +
+          "</div>" +
+          '<button class="need-add" data-act="addneed"' +
+          (needRows.length >= MAX_SLOT_NEEDS ? " disabled" : "") + ">" +
+          plusIcon(12, 2.2) + "<span>필요한 옷 추가</span></button></div>";
       }
       if (subList.length > 1) {
         body += '<div class="chips scroll" style="margin-top:14px">' +
@@ -2287,9 +2458,11 @@ function renderModal() {
   }
   var inp = $("#modalInput");
   if (inp) inp.focus();
-  if (s.focusNeed) {
+  if (s.focusNeed !== false && s.focusNeed != null) {
+    var focusIdx = s.focusNeed;
     s.focusNeed = false;
-    var needInp = $("#needInput");
+    var needInputs = document.querySelectorAll("#modal .need-input");
+    var needInp = needInputs[Math.min(focusIdx, needInputs.length - 1)];
     if (needInp) { needInp.focus(); needInp.select(); }
   }
 }
@@ -2513,17 +2686,23 @@ document.addEventListener("input", function (e) {
   if (k && s.draft) s.draft[k] = e.target.value;
   if (e.target.id === "loginEmail") auth.emailDraft = e.target.value;
   if (e.target.id === "pinInput") s.pinDraft = e.target.value;
-  if (e.target.id === "needInput") {
+  if (e.target.classList && e.target.classList.contains("need-input")) {
     var nx = activeCheck(), ns = activeSlot();
     if (nx && ns) {
-      ns.need = e.target.value;
+      normalizeSlotNeeds(ns);
+      var nIdx = +e.target.dataset.idx || 0;
+      while (ns.needs.length <= nIdx) ns.needs.push("");
+      ns.needs[nIdx] = e.target.value;
+      setSlotNeeds(ns, ns.needs);
       ensureCheckSlots(nx);
       scheduleNeedSave(nx);
     }
   }
 });
 document.addEventListener("change", function (e) {
-  if (e.target.id === "needInput") flushNeedSave();
+  if (e.target.classList && e.target.classList.contains("need-input")) {
+    flushNeedSave();
+  }
 });
 document.addEventListener("submit", function (e) {
   if (e.target.id === "loginForm") { e.preventDefault(); sendLoginLink(); }
@@ -2533,11 +2712,30 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "tagInput") { e.preventDefault(); addTag(); }
   if (e.target.id === "modalInput") { e.preventDefault(); confirmModal(); }
   if (e.target.id === "pinInput") { e.preventDefault(); pinFromInput(); }
-  if (e.target.id === "needInput") {
+  if (e.target.classList && e.target.classList.contains("need-input")) {
     e.preventDefault();
-    flushNeedSave();
-    s.modal = null;
-    render();
+    var ex = activeCheck(), es = activeSlot();
+    var eIdx = +e.target.dataset.idx || 0;
+    /* 이름 적은 줄에서 엔터: 다음 줄을 늘려 바로 이어 적는다.
+       빈 줄에서 엔터: 다 적은 것으로 보고 시트를 닫는다 */
+    if (ex && es && cleanNeedName(e.target.value) &&
+        es.needs.length < MAX_SLOT_NEEDS) {
+      normalizeSlotNeeds(es);
+      while (es.needs.length <= eIdx) es.needs.push("");
+      es.needs[eIdx] = e.target.value;
+      /* 다음 줄이 이미 빈 줄이면 그 줄을 쓰고, 아니면 새 줄을 끼워 넣는다 */
+      if (es.needs[eIdx + 1] === undefined || cleanNeedName(es.needs[eIdx + 1])) {
+        es.needs.splice(eIdx + 1, 0, "");
+      }
+      setSlotNeeds(es, es.needs);
+      commitCheckEdit(ex);
+      s.focusNeed = eIdx + 1;
+      render();
+    } else {
+      flushNeedSave();
+      s.modal = null;
+      render();
+    }
   }
 });
 function addTag() {
@@ -2792,8 +2990,14 @@ document.addEventListener("click", function (e) {
       if (missX && missSlot) {
         toggleSlotMissing(missSlot);
         commitCheckEdit(missX);
-        /* 없음으로 표시하면 바로 뭐가 없는지 적을 수 있게 입력칸으로 */
-        if (slotIsMissing(missSlot)) s.focusNeed = true;
+        /* 없음으로 표시하면 바로 뭐가 없는지 적을 수 있게 빈 입력칸으로 */
+        if (slotIsMissing(missSlot)) {
+          normalizeSlotNeeds(missSlot);
+          var emptyIdx = missSlot.needs.findIndex(function (n) {
+            return !cleanNeedName(n);
+          });
+          s.focusNeed = emptyIdx >= 0 ? emptyIdx : 0;
+        }
         render();
       }
       break;
@@ -2803,6 +3007,39 @@ document.addEventListener("click", function (e) {
       if (clearX && slotToClear) {
         clearSlot(slotToClear);
         commitCheckEdit(clearX);
+        render();
+      }
+      break;
+    }
+    case "addneed": {
+      /* 필요한 옷 줄 늘리기: 마지막 줄이 비어 있으면 그 줄로 바로 간다 */
+      var addNeedX = activeCheck(), addNeedSlot = activeSlot();
+      if (addNeedX && addNeedSlot) {
+        normalizeSlotNeeds(addNeedSlot);
+        var lastIdx = addNeedSlot.needs.length - 1;
+        if (lastIdx >= 0 && !cleanNeedName(addNeedSlot.needs[lastIdx])) {
+          s.focusNeed = lastIdx;
+        } else if (addNeedSlot.needs.length < MAX_SLOT_NEEDS) {
+          addNeedSlot.needs.push("");
+          setSlotNeeds(addNeedSlot, addNeedSlot.needs);
+          commitCheckEdit(addNeedX);
+          s.focusNeed = addNeedSlot.needs.length - 1;
+        }
+        render();
+      }
+      break;
+    }
+    case "delneedrow": {
+      /* 시트에서 필요한 옷 한 줄 지우기 (다른 줄은 그대로) */
+      var delRowX = activeCheck(), delRowSlot = activeSlot();
+      if (delRowX && delRowSlot) {
+        normalizeSlotNeeds(delRowSlot);
+        var delRowIdx = +d.idx;
+        if (delRowIdx >= 0 && delRowIdx < delRowSlot.needs.length) {
+          delRowSlot.needs.splice(delRowIdx, 1);
+          setSlotNeeds(delRowSlot, delRowSlot.needs);
+          commitCheckEdit(delRowX);
+        }
         render();
       }
       break;
@@ -2821,6 +3058,29 @@ document.addEventListener("click", function (e) {
           commitCheckEdit(itemX);
           render();
           toast(d.id + " 자리에서 뺐어요");
+        }
+      }
+      break;
+    }
+    case "delneed": {
+      /* 필요한 옷 칸의 ×: 그 이름 한 벌만 자리에서 뺀다 */
+      var needX = activeCheck();
+      if (needX) {
+        ensureCheckSlots(needX);
+        var needSlot = needX.slots[d.id];
+        if (needSlot) {
+          normalizeSlotNeeds(needSlot);
+          var needIdx = +d.idx;
+          if (needIdx >= 0 && needIdx < needSlot.needs.length) {
+            var removedName = cleanNeedName(needSlot.needs[needIdx]);
+            needSlot.needs.splice(needIdx, 1);
+            setSlotNeeds(needSlot, needSlot.needs);
+            commitCheckEdit(needX);
+            render();
+            toast(removedName
+              ? "필요한 옷 " + removedName + "을(를) 뺐어요"
+              : "필요한 옷을 뺐어요");
+          }
         }
       }
       break;
