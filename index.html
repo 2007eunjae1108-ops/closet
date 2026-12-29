@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1740">
+<meta name="app-version" content="2026-12-29-1750">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -155,12 +155,15 @@
   input[type="text"]:focus,input[type="email"]:focus{background:var(--soft2)}
   input::placeholder{color:var(--faint)}
   .count{color:var(--sub);font-size:14px;white-space:nowrap}
+  /* +는 글자가 아니라 SVG 아이콘(plusIcon)으로 그린다. 글자 +는 폰트 여백 때문에
+     flex로 가운데에 둬도 눈에는 한쪽으로 치우쳐 보인다. 아이콘은 정사각형이라
+     grid place-items:center면 어느 버튼에서든 정확히 정중앙에 온다 */
+  .plus-icon{display:block;flex:none}
   .plus{
     width:40px;height:40px;min-height:40px;border-radius:50%;flex:none;
-    background:var(--ink);color:#fff;padding:0;
-    display:flex;align-items:center;justify-content:center;
+    background:var(--ink);color:#fff;padding:0;line-height:0;
+    display:grid;place-items:center;
   }
-  .plus svg{display:block}
   .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
   .chips button{
     border-radius:99px;white-space:nowrap;background:var(--surface);
@@ -169,7 +172,7 @@
   }
   .chips button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
   .chips button.on sup{color:#c9c9c9}
-  .chips .addchip{color:var(--sub);border-style:dashed}
+  .chips .addchip{color:var(--sub);border-style:dashed;justify-content:center;gap:5px;line-height:1}
   .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.18);flex:none}
   /* 옷장 대분류 알약 칩 · 중분류 텍스트 — 둘 다 한 줄 가로 스크롤 */
   .chips.scroll,.subs{
@@ -182,7 +185,8 @@
   .subs{display:flex;align-items:center;margin:6px 0 2px}
   .subs button{
     background:none;border-radius:0;position:relative;padding:8px 12px;min-height:38px;flex:none;
-    font-size:14.5px;color:#b8b8b8;white-space:nowrap;
+    font-size:14.5px;color:#b8b8b8;white-space:nowrap;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
   }
   .subs button:first-child{padding-left:2px}
   .subs button + button::before{
@@ -264,7 +268,7 @@
   .upload strong{display:block;color:var(--ink);font-size:17px;margin-bottom:5px}
   .upload .up-plus{
     width:46px;height:46px;border-radius:50%;background:var(--ink);color:#fff;
-    font-size:24px;font-weight:300;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;
+    display:grid;place-items:center;line-height:0;margin:0 auto 14px;
   }
   .check-photo{border-radius:18px;overflow:hidden;background:var(--soft)}
   .check-photo img{width:100%;max-height:62vh;object-fit:contain;display:block}
@@ -311,6 +315,7 @@
   .slot-restore button{
     border-radius:99px;background:var(--surface);border:1px dashed #c9c9c9;
     color:var(--ink2);padding:8px 13px;min-height:38px;font-size:13.5px;font-weight:600;
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1;
   }
   .check-slot.empty{border-style:dashed;border-color:#d4d4d4;background:#fcfcfc}
   .check-slot.missing{border-color:#bdbdbd;background:#f7f7f7}
@@ -325,7 +330,7 @@
   .slot-plus{
     position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;
     background:#fff;border:1px solid var(--line);color:var(--sub);
-    display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;
+    display:grid;place-items:center;line-height:0;
   }
   .slot-text{flex:1;min-width:0}
   .slot-text b{display:block;font-size:14.5px}
@@ -494,10 +499,13 @@
     border-radius:24px 24px 0 0;
     padding:10px 16px calc(28px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   }
-  /* 에디터 아래 시트 옷 목록: 스크린샷처럼 한 줄에 3개, 시트 양끝까지 꽉 차게 */
+  /* 에디터 아래 시트 옷 목록: 한 줄에 3개, 시트 양끝까지 꽉 차게 가운데 정렬.
+     width:auto가 꼭 있어야 한다 — .grid의 width:100%를 그대로 두면 음수 마진이
+     너비를 늘리지 못하고 그리드만 한쪽으로 밀려 반대쪽에 빈 공간이 남는다.
+     auto면 마진 -16px씩만큼 너비가 늘어나 시트 폭과 정확히 같아진다 */
   .ed-grid{
     grid-template-columns:repeat(3,minmax(0,1fr));
-    margin:12px -16px 0;border-left:0;
+    width:auto;margin:12px -16px 0;border-left:0;
   }
   .ed-grid .tile{padding:11px 9px 12px}
   .ed-grid .pic{aspect-ratio:1/1.08}
@@ -1102,7 +1110,7 @@ function checkSlotCardHTML(cat, slot, itemId) {
     pic = slotIcon(cat);
     text = "없는 옷";
   } else {
-    pic = slotIcon(cat) + '<span class="slot-plus" aria-hidden="true">+</span>';
+    pic = slotIcon(cat) + '<span class="slot-plus" aria-hidden="true">' + plusIcon(11, 2.4) + "</span>";
     text = "눌러서 고르기";
   }
   var label = cat + " 자리, " +
@@ -1155,7 +1163,8 @@ function checkBoardHTML(x, alt) {
     h += '<div class="slot-restore"><span>자리 추가</span>' +
       hidden.map(function (c) {
         return '<button data-act="addslot" data-id="' + esc(c) +
-          '" aria-label="' + esc(c) + ' 자리 다시 추가">+ ' + esc(c) + "</button>";
+          '" aria-label="' + esc(c) + ' 자리 다시 추가">' + plusIcon(12, 2.2) +
+          "<span>" + esc(c) + "</span></button>";
       }).join("") + "</div>";
   }
   return h;
@@ -1166,9 +1175,17 @@ function checkSummaryText(x) {
   if (x.ids.length) return x.ids.length + "벌 골랐어요";
   return "아직 안 골랐어요";
 }
+/* 사이트의 모든 + 표시 공용 아이콘. viewBox 정중앙(12,12)을 지나는 십자라
+   버튼·동그라미 한가운데에 정확히 온다 (글자 +는 폰트 여백만큼 치우쳐 보인다) */
+function plusIcon(size, strokeWidth) {
+  return '<svg class="plus-icon" width="' + size + '" height="' + size +
+    '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
+    (strokeWidth || 2) + '" stroke-linecap="round" aria-hidden="true">' +
+    '<path d="M12 5v14M5 12h14"/></svg>';
+}
 function plusBtn(act, label) {
   return '<button class="plus" data-act="' + act + '" aria-label="' + label + '">' +
-    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';
+    plusIcon(18, 2) + "</button>";
 }
 /* 뒤로가기: 화살표는 글자 크기에 비례하는 SVG라 어느 화면에서도 글자와 같은 높이로 보인다 */
 function backBtn(go, label) {
@@ -1233,7 +1250,8 @@ function fields(o) {
     Object.keys(db.subs).map(function (c) { return chip("fcat", c, o.cat); }).join("") + "</div>";
   h += '<div class="chips">' +
     (db.subs[o.cat] || []).map(function (v) { return chip("fsub", v, o.sub); }).join("") +
-    '<button class="addchip" data-act="newsub">+ 추가</button></div>';
+    '<button class="addchip" data-act="newsub">' + plusIcon(12, 2.2) +
+    "<span>추가</span></button></div>";
   h += '<h3>이름<span class="opt">안 써도 돼요</span></h3>' +
     '<input type="text" data-f="name" value="' + esc(o.name) + '" placeholder="예: 검정 반팔 니트">';
 
@@ -1311,7 +1329,8 @@ var pages = {
         (db.subs[s.cat] || []).map(function (v) {
           return '<button data-k="sub" data-v="' + esc(v) + '" class="' + (v === s.sub ? "on" : "") + '">' + esc(v) + "</button>";
         }).join("") +
-        '<button class="addsub" data-act="newsub">+ 추가</button></div>';
+        '<button class="addsub" data-act="newsub">' + plusIcon(12, 2.2) +
+        "<span>추가</span></button></div>";
     }
     h += '<div class="grid">' +
       (list.length
@@ -1391,7 +1410,7 @@ var pages = {
         "</div>";
     } else {
       h += '<button class="upload" data-act="addphoto" style="padding:30px 20px">' +
-        '<span class="up-plus">+</span><strong>사진 추가</strong>' +
+        '<span class="up-plus">' + plusIcon(22, 1.8) + "</span><strong>사진 추가</strong>" +
         "기기에서 사진을 골라 캔버스에 올려요</button>";
       if (ed.photos.length) {
         h += '<p class="hint">추가한 사진을 누르면 캔버스에 한 번 더 올라가요.</p>' +
@@ -1425,7 +1444,7 @@ var pages = {
     var h = head("체크");
     if (!s.check) {
       h += '<button class="upload" data-act="addcheck">' +
-        '<span class="up-plus">+</span><strong>코디 사진 올리기</strong>' +
+        '<span class="up-plus">' + plusIcon(22, 1.8) + "</span><strong>코디 사진 올리기</strong>" +
         "사진을 올리면 옆에 상의·하의·아우터·신발·기타 자리가 떠요.<br>" +
         "자리마다 내 옷을 고르거나 없음으로 표시해요</button>";
       h += "<h2>핀터레스트 링크로 추가</h2>" +
