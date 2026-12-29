@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1342">
+<meta name="app-version" content="2026-12-29-1618">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -295,6 +295,21 @@
   .card .grid{margin-top:12px}
   .card-photo{border-radius:12px;overflow:hidden;background:var(--soft);margin-bottom:12px}
   .card-photo img{width:100%;max-height:340px;object-fit:contain;display:block}
+  /* 핀터레스트 링크로 추가 */
+  .pin-add{display:flex;gap:8px;margin-top:12px}
+  .pin-add input{flex:1;min-width:0}
+  .pin-add button{flex:none;background:var(--ink);color:#fff;font-weight:700;padding:0 18px}
+  .pin-photo{border-radius:14px;overflow:hidden;background:var(--soft);margin:12px 0 2px}
+  .pin-photo img{width:100%;max-height:52vh;object-fit:contain;display:block}
+  .pin-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .sheet{max-height:calc(100dvh - 32px);overflow-y:auto}
+  /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
+  .set-pic.check-pic>img{object-fit:cover}
+  .back + .check-photo{margin-top:8px}
+  .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .detail-head b{font-size:16px;margin-right:auto}
+  .detail-head span{color:var(--sub);font-size:13px;white-space:nowrap}
+  .detail-head .del{background:none;color:var(--faint);font-size:13px;padding:8px 4px;min-height:38px;flex:none}
   /* 코디 에디터 (캔버스 + 도구 바 + 시트) */
   body[data-page="pick"]{overflow:hidden}
   body[data-page="pick"] main{
@@ -494,6 +509,10 @@ var auth = {
 };
 var syncTimer = null, syncInFlight = false, syncQueued = false;
 var pendingImport = null;      /* 불러오기 확인을 기다리는 데이터 */
+var pendingPin = "";           /* ?pin= 으로 들어온 핀 링크 (로그인 후 처리) */
+var pinStarted = false;
+try { pendingPin = new URLSearchParams(window.location.search).get("pin") || ""; }
+catch (e) { pendingPin = ""; }
 var importStamp = 0;           /* 불러오기가 서버 로드보다 늦게 끝나도 덮어쓰지 않게 */
 var Store = {
   KEY: "closet",
@@ -681,6 +700,9 @@ var s = {
   check: null,            /* {img, ids:[], missing:[], cat:"전체"} */
   editor: null,           /* 코디 에디터 {tool, cat, sub, layers:[], selected, zTop, photos:[]} */
   fileMode: "item",       /* item | check | codi-photo */
+  pinDraft: "",           /* 체크 화면 핀 링크 입력칸 */
+  pin: null,              /* 핀 가져오기 {status, url, img, title} */
+  checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
   modal: null             /* {kind, id} */
 };
 
@@ -965,14 +987,40 @@ var pages = {
   },
 
   check: function () {
+    /* 기록 상세: 사진 크게 + 고른 옷 + 삭제 (예전 카드와 같은 내용) */
+    if (s.checkDetail != null && db.checks[s.checkDetail]) {
+      var idx = s.checkDetail, x = db.checks[idx];
+      var items = x.ids.map(find).filter(Boolean);
+      var h = '<button class="back" data-act="closecheckdetail" aria-label="체크 목록으로 돌아가기">' +
+        '<svg viewBox="0 0 10 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5L2 7.5l6.5 6"/></svg>' +
+        "<span>체크</span></button>";
+      h += '<div class="check-photo"><img src="' + esc(x.img) + '" alt="체크한 코디 사진"></div>';
+      h += '<div class="detail-head"><b>' + esc(x.date) + " 체크</b>" +
+        "<span>" + items.length + "벌 중 없는 옷 " + x.missing.length + "벌</span>" +
+        '<button class="del" data-act="delcheck" data-id="' + idx + '">삭제</button></div>';
+      h += '<button class="big ghost" data-act="pickcheckclothes">' +
+        (items.length ? "고른 옷 바꾸기" : "내 옷으로 고르기") + "</button>";
+      h += items.length
+        ? '<div class="grid">' + items.map(function (i) { return tile(i, "view", x.missing); }).join("") + "</div>"
+        : '<p class="hint">아직 고른 옷이 없어요. 위 버튼으로 사진 속 코디에 해당하는 옷을 골라보세요.</p>';
+      return h;
+    }
+
     var h = head("체크");
     if (!s.check) {
       h += '<button class="upload" data-act="addcheck">' +
         '<span class="up-plus">+</span><strong>코디 사진 올리기</strong>' +
         "사진을 올려두고, 아래에서 내 옷으로 코디를 고른 뒤<br>없는 옷만 체크 표시해서 세트로 저장해요</button>";
+      h += "<h2>핀터레스트 링크로 추가</h2>" +
+        '<div class="pin-add">' +
+        '<input type="text" id="pinInput" placeholder="핀 링크 붙여넣기" inputmode="url" ' +
+        'autocapitalize="none" spellcheck="false" value="' + esc(s.pinDraft) + '">' +
+        '<button data-act="pinfrominput">가져오기</button></div>' +
+        '<p class="hint">핀 링크를 붙여넣으면 사진을 가져와 체크에 넣을지 물어봐요. ' +
+        "아이폰 단축어에서 이 주소 뒤에 ?pin=핀링크 를 붙여 열어도 같은 화면이 떠요.</p>";
     } else {
       var c = s.check;
-      h += '<div class="check-photo"><img src="' + c.img + '" alt="올린 코디 사진"></div>';
+      h += '<div class="check-photo"><img src="' + esc(c.img) + '" alt="올린 코디 사진"></div>';
       h += '<div class="row"><button data-act="addcheck">사진 바꾸기</button>' +
         '<button data-act="cancelcheck">취소</button></div>';
       h += "<h2>내 옷으로 고르기</h2>" +
@@ -1003,18 +1051,16 @@ var pages = {
       h += '<button class="big" data-act="savecheck">체크 세트로 저장</button>';
     }
 
+    /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게 */
     if (db.checks.length) {
-      h += "<h2>체크 기록</h2>" + db.checks.map(function (x, idx) {
-        var items = x.ids.map(find).filter(Boolean);
-        return '<section class="card">' +
-          '<div class="card-photo"><img src="' + x.img + '" alt="체크한 코디 사진"></div>' +
-          '<div class="card-head"><b>' + esc(x.date) + " 체크</b>" +
-          "<span>" + items.length + "벌 중 없는 옷 " + x.missing.length + "벌</span>" +
-          '<button class="del" data-act="delcheck" data-id="' + idx + '">삭제</button></div>' +
-          '<div class="grid">' +
-          items.map(function (i) { return tile(i, "view", x.missing); }).join("") +
-          "</div></section>";
-      }).join("");
+      h += "<h2>체크 기록</h2>" + '<div class="set-grid">' + db.checks.map(function (x, idx) {
+        return '<div class="set-cell">' +
+          '<button class="set-open" data-act="opencheck" data-id="' + idx + '" aria-label="' + esc(x.date) + ' 체크 상세 보기">' +
+          '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
+          '<div class="set-name">' + esc(x.date) + "</div>" +
+          '<div class="set-meta">' + (x.ids.length ? "없는 옷 " + x.missing.length + "벌" : "고른 옷 없음") + "</div>" +
+          "</button></div>";
+      }).join("") + "</div>";
     }
     return h;
   },
@@ -1327,6 +1373,25 @@ function renderModal() {
       "지금 옷장 내용은 사라져요.</p>" +
       '<div class="row"><button data-act="modalcancel">취소</button>' +
       '<button class="confirm" data-act="modalconfirm">불러오기</button></div>';
+  } else if (m.kind === "pin" && s.pin) {
+    var pin = s.pin;
+    if (pin.status === "loading") {
+      body = "<h2>핀터레스트 사진 가져오는 중…</h2><p>잠시만 기다려 주세요.</p>" +
+        '<div class="row"><button data-act="pincancel">취소</button></div>';
+    } else if (pin.status === "error") {
+      body = "<h2>사진을 가져오지 못했어요</h2>" +
+        "<p>링크를 확인하고 다시 시도해 주세요. 비공개 핀은 가져올 수 없어요.</p>" +
+        '<div class="row"><button data-act="pincancel">취소</button>' +
+        '<button class="confirm" data-act="pinretry">다시 시도</button></div>';
+    } else {
+      var saving = pin.status === "saving";
+      body = "<h2>이 사진을 체크에 넣을까요?</h2>" +
+        '<div class="pin-photo"><img src="' + esc(pin.img) + '" alt="핀터레스트에서 가져온 코디 사진"></div>' +
+        (pin.title ? '<p class="pin-title">' + esc(pin.title) + "</p>" : "") +
+        '<div class="row"><button data-act="pincancel"' + (saving ? " disabled" : "") + ">취소</button>" +
+        '<button class="confirm" data-act="pinadd"' + (saving ? " disabled" : "") + ">" +
+        (saving ? "넣는 중…" : "체크에 넣기") + "</button></div>";
+    }
   } else if (m.kind === "discardcodi") {
     body = "<h2>만들던 코디를 버릴까요?</h2><p>캔버스에 올린 배치가 저장되지 않아요.</p>" +
       '<div class="row"><button data-act="modalcancel">계속 만들기</button>' +
@@ -1361,6 +1426,7 @@ function render() {
   renderNav();
   renderModal();
   if (s.page === "pick") bindEditor();
+  maybeStartPendingPin();
 }
 
 /* ---------- 이미지 처리 ---------- */
@@ -1514,6 +1580,7 @@ document.addEventListener("input", function (e) {
   var k = e.target.dataset && e.target.dataset.f;
   if (k && s.draft) s.draft[k] = e.target.value;
   if (e.target.id === "loginEmail") auth.emailDraft = e.target.value;
+  if (e.target.id === "pinInput") s.pinDraft = e.target.value;
 });
 document.addEventListener("submit", function (e) {
   if (e.target.id === "loginForm") { e.preventDefault(); sendLoginLink(); }
@@ -1522,6 +1589,7 @@ document.addEventListener("keydown", function (e) {
   if (e.key !== "Enter") return;
   if (e.target.id === "tagInput") { e.preventDefault(); addTag(); }
   if (e.target.id === "modalInput") { e.preventDefault(); confirmModal(); }
+  if (e.target.id === "pinInput") { e.preventDefault(); pinFromInput(); }
 });
 function addTag() {
   var inp = $("#tagInput");
@@ -1569,6 +1637,7 @@ function confirmModal() {
     toast("코디를 삭제했어요");
   } else if (m.kind === "delcheck") {
     db.checks.splice(m.id, 1);
+    s.checkDetail = null;
     save();
     toast("체크 기록을 삭제했어요");
   } else if (m.kind === "import" && pendingImport) {
@@ -1576,6 +1645,7 @@ function confirmModal() {
     pendingImport = null;
     importStamp++;
     s.draft = null; s.editor = null; s.check = null; s.picked = [];
+    s.pin = null; s.checkDetail = null;
     s.cat = "전체"; s.sub = "";
     s.page = "closet"; /* 불러온 옷이 바로 보이게 옷장으로 이동 */
     window.scrollTo(0, 0);
@@ -1600,11 +1670,13 @@ document.addEventListener("click", function (e) {
   var o = s.draft;
 
   if (d.act === "overlay") {
-    if (e.target === b) { s.modal = null; pendingImport = null; render(); }
+    if (e.target === b && !(s.pin && s.pin.status === "saving")) {
+      s.modal = null; pendingImport = null; s.pin = null; render();
+    }
     return;
   }
   if (d.go) {
-    s.page = d.go; s.busy = "";
+    s.page = d.go; s.busy = ""; s.checkDetail = null;
     render(); window.scrollTo(0, 0);
     return;
   }
@@ -1697,10 +1769,13 @@ document.addEventListener("click", function (e) {
         render(); window.scrollTo(0, 0);
       }
       break;
-    case "cancelcheck":
+    case "cancelcheck": {
+      var backTo = (s.check && s.check.editIdx != null) ? s.check.editIdx : null;
       s.check = null;
+      if (backTo != null && db.checks[backTo]) s.checkDetail = backTo;
       render(); window.scrollTo(0, 0);
       break;
+    }
     case "togglemissing": {
       var mid = d.id;
       s.check.missing = s.check.missing.includes(mid)
@@ -1709,17 +1784,31 @@ document.addEventListener("click", function (e) {
       render();
       break;
     }
-    case "savecheck":
+    case "savecheck": {
       if (!s.check || !s.check.ids.length) { toast("옷을 1벌 이상 골라주세요"); break; }
-      db.checks.unshift({
-        id: Date.now(), date: today(), img: s.check.img,
-        ids: s.check.ids.slice(), missing: s.check.missing.slice()
-      });
-      save();
-      s.check = null;
-      render(); window.scrollTo(0, 0);
-      toast("체크 세트로 저장했어요");
+      var editIdx = s.check.editIdx;
+      if (editIdx != null && db.checks[editIdx]) {
+        /* 기록 상세에서 고른 옷을 바꾼 경우: 날짜·사진은 두고 옷만 바꾼다 */
+        db.checks[editIdx].img = s.check.img;
+        db.checks[editIdx].ids = s.check.ids.slice();
+        db.checks[editIdx].missing = s.check.missing.slice();
+        save();
+        s.check = null;
+        s.checkDetail = editIdx;
+        render(); window.scrollTo(0, 0);
+        toast("체크를 수정했어요");
+      } else {
+        db.checks.unshift({
+          id: Date.now(), date: today(), img: s.check.img,
+          ids: s.check.ids.slice(), missing: s.check.missing.slice()
+        });
+        save();
+        s.check = null;
+        render(); window.scrollTo(0, 0);
+        toast("체크 세트로 저장했어요");
+      }
       break;
+    }
     case "gopick":
       s.editor = { tool: "closet", cat: "전체", sub: "", layers: [], selected: null, zTop: 0, photos: [], editIdx: null, returnTo: "codi" };
       s.editor.initial = editorSnapshot(s.editor);
@@ -1859,11 +1948,45 @@ document.addEventListener("click", function (e) {
     case "modalcancel":
       s.modal = null;
       pendingImport = null;
+      s.pin = null;
       render();
       break;
     case "modalconfirm":
       confirmModal();
       break;
+    case "pinfrominput":
+      pinFromInput();
+      break;
+    case "pinadd":
+      confirmPinImport();
+      break;
+    case "pinretry":
+      if (s.pin) startPinImport(s.pin.url);
+      break;
+    case "pincancel":
+      if (s.pin && s.pin.status === "saving") break;
+      s.pin = null; s.modal = null;
+      render();
+      break;
+    case "opencheck":
+      s.checkDetail = +d.id;
+      render(); window.scrollTo(0, 0);
+      break;
+    case "closecheckdetail":
+      s.checkDetail = null;
+      render(); window.scrollTo(0, 0);
+      break;
+    case "pickcheckclothes": {
+      var rec = (s.checkDetail != null) ? db.checks[s.checkDetail] : null;
+      if (!rec) break;
+      s.check = {
+        img: rec.img, ids: rec.ids.slice(), missing: rec.missing.slice(),
+        cat: "전체", editIdx: s.checkDetail
+      };
+      s.checkDetail = null;
+      render(); window.scrollTo(0, 0);
+      break;
+    }
     case "import":
       $("#importFile").click();
       break;
@@ -1876,6 +1999,204 @@ document.addEventListener("click", function (e) {
       break;
   }
 });
+
+/* ---------- 핀터레스트 핀 가져오기 ----------
+   ?pin=<핀 링크> 로 들어오거나 체크 화면에 링크를 붙여넣으면,
+   로그인하고 서버 데이터를 불러온 뒤 핀 사진을 미리보기로 띄우고
+   사용자가 고를 때만 체크 기록에 넣는다.
+   이미지 추출: Pinterest oEmbed → 실패하면 CORS 프록시로 페이지의
+   og:image 파싱. 저장할 때는 dataURL로 바꾸고, CORS에 막히면
+   원본 이미지 주소를 그대로 저장한다. */
+function extractUrl(text) {
+  var t = String(text || "").trim();
+  var m = t.match(/https?:\/\/[^\s<>"']+/);
+  if (m) return m[0].replace(/[)\].,]+$/, "");
+  if (/^(pin\.it|([a-z]+\.)?pinterest\.[a-z.]+)\//i.test(t)) return "https://" + t.split(/\s/)[0];
+  return "";
+}
+function fetchWithTimeout(url, ms) {
+  if (!window.AbortController) return fetch(url);
+  var c = new AbortController();
+  var timer = setTimeout(function () { c.abort(); }, ms || 12000);
+  return fetch(url, { signal: c.signal }).then(function (r) {
+    clearTimeout(timer); return r;
+  }, function (e) { clearTimeout(timer); throw e; });
+}
+function decodeEntities(t) {
+  return String(t || "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+/* 작은 썸네일 주소면 큰 사이즈로 바꾼다 (i.pinimg.com 규칙) */
+function upgradePinImg(url) {
+  return String(url || "").replace(/\/(60x60|170x|222x|236x|474x|564x)\//, "/736x/");
+}
+function metaContent(html, prop) {
+  var re1 = new RegExp('<meta[^>]+(?:property|name)=["\']' + prop + '["\'][^>]*content=["\']([^"\']+)["\']', "i");
+  var re2 = new RegExp('<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']' + prop + '["\']', "i");
+  var m = html.match(re1) || html.match(re2);
+  return m ? decodeEntities(m[1]) : "";
+}
+function parsePinPage(html) {
+  var img = metaContent(html, "og:image(?::url)?") || metaContent(html, "twitter:image(?::src)?");
+  if (!img) {
+    var all = html.match(/https?:\/\/i\.pinimg\.com\/[^"'\s<>\\]+?\.(?:jpe?g|png|webp)/gi) || [];
+    img = all.filter(function (u) { return /\/(originals|736x)\//.test(u); })[0] || all[0] || "";
+  }
+  return { img: upgradePinImg(img), title: metaContent(html, "og:title") };
+}
+function fetchPinViaProxy(url) {
+  var proxies = [
+    "https://corsproxy.link/?url=",
+    "https://api.allorigins.win/raw?url=",
+    "https://api.codetabs.com/v1/proxy?quest=",
+    "https://api.allorigins.win/get?url=",
+    "https://corsproxy.io/?url="
+  ];
+  function attempt(i) {
+    if (i >= proxies.length) return Promise.reject(new Error("pin proxy failed"));
+    return fetchWithTimeout(proxies[i] + encodeURIComponent(url), 12000)
+      .then(function (r) {
+        if (!r.ok) throw new Error("proxy " + r.status);
+        return r.text();
+      })
+      .then(function (html) {
+        html = html || "";
+        /* allorigins /get 은 HTML을 JSON의 contents에 담아 준다 */
+        if (html.charAt(0) === "{") {
+          try {
+            var j = JSON.parse(html);
+            if (j && typeof j.contents === "string") html = j.contents;
+          } catch (e) { /* JSON이 아니면 그대로 파싱 */ }
+        }
+        var res = parsePinPage(html);
+        if (!res.img) throw new Error("og:image not found");
+        return res;
+      })
+      .catch(function () { return attempt(i + 1); });
+  }
+  return attempt(0);
+}
+function resolvePinImage(url) {
+  /* 이미지 주소를 직접 넣은 경우 */
+  if (/\.(jpe?g|png|webp|gif)(\?|$)/i.test(url)) {
+    return Promise.resolve({ img: url, title: "" });
+  }
+  return fetchWithTimeout(
+    "https://widgets.pinterest.com/v1/oembed.json?url=" + encodeURIComponent(url), 10000)
+    .then(function (r) {
+      if (!r.ok) throw new Error("oembed " + r.status);
+      return r.json();
+    })
+    .then(function (j) {
+      if (!j || !j.thumbnail_url) throw new Error("oembed empty");
+      return { img: upgradePinImg(j.thumbnail_url), title: j.title || "" };
+    })
+    .catch(function () { return fetchPinViaProxy(url); });
+}
+/* 원본 이미지를 dataURL로. fetch가 막히면 canvas로, 그것도 막히면 주소 그대로 */
+function canvasDataUrl(url) {
+  return new Promise(function (ok, no) {
+    var im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = function () {
+      try {
+        var r = Math.min(1, 900 / Math.max(im.width, im.height));
+        var c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.width * r));
+        c.height = Math.max(1, Math.round(im.height * r));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        ok(c.toDataURL("image/webp", 0.85));
+      } catch (e) { no(e); }
+    };
+    im.onerror = no;
+    im.src = url;
+  });
+}
+function imageToDataUrl(url) {
+  return fetchWithTimeout(url, 15000)
+    .then(function (r) {
+      if (!r.ok) throw new Error("image " + r.status);
+      return r.blob();
+    })
+    .then(function (blob) {
+      if (blob.type && blob.type.indexOf("image") !== 0) throw new Error("not image");
+      return shrink(blob, 900);
+    })
+    .catch(function () { return canvasDataUrl(url); })
+    .catch(function () { return url; });
+}
+/* 핀터레스트 주소만 가져온다. ?pin= 으로 아무 주소나 넣어
+   로그인한 사람 브라우저가 그 주소를 자동으로 부르게 하지 않기 위해서다 */
+function isPinterestUrl(url) {
+  try {
+    var host = new URL(url).hostname.toLowerCase();
+    return host === "pin.it" || /\.pin\.it$/.test(host) ||
+      /(^|\.)pinterest\.[a-z]{2,}(\.[a-z]{2})?$/.test(host) ||
+      /(^|\.)pinimg\.com$/.test(host);
+  } catch (e) { return false; }
+}
+function startPinImport(raw) {
+  var url = extractUrl(raw);
+  if (!url || !isPinterestUrl(url)) { toast("핀터레스트 링크를 확인해 주세요"); return; }
+  var pin = { status: "loading", url: url, img: "", title: "" };
+  s.pin = pin;
+  s.modal = { kind: "pin" };
+  render();
+  resolvePinImage(url).then(function (res) {
+    if (s.pin !== pin) return; /* 그 사이에 취소함 */
+    pin.status = "ready"; pin.img = res.img; pin.title = res.title || "";
+    render();
+  }).catch(function (err) {
+    console.error(err);
+    if (s.pin !== pin) return;
+    pin.status = "error";
+    render();
+  });
+}
+function pinFromInput() {
+  var inp = $("#pinInput");
+  var v = (inp ? inp.value : s.pinDraft).trim();
+  if (!v) { toast("핀 링크를 붙여넣어 주세요"); if (inp) inp.focus(); return; }
+  s.pinDraft = v;
+  startPinImport(v);
+}
+function confirmPinImport() {
+  var pin = s.pin;
+  if (!pin || pin.status !== "ready") return;
+  pin.status = "saving";
+  render();
+  imageToDataUrl(pin.img).then(function (img) {
+    if (s.pin !== pin) return;
+    db.checks.unshift({ id: Date.now(), date: today(), img: img, ids: [], missing: [] });
+    save();
+    s.pin = null; s.modal = null; s.pinDraft = "";
+    s.check = null; s.checkDetail = null;
+    s.page = "check";
+    render(); window.scrollTo(0, 0);
+    toast("체크에 넣었어요");
+  });
+}
+function removePinParam() {
+  try {
+    var u = new URL(window.location.href);
+    if (u.searchParams.has("pin")) {
+      u.searchParams.delete("pin");
+      window.history.replaceState(null, "", u.toString());
+    }
+  } catch (e) { /* 주소 정리에 실패해도 처리는 계속한다 */ }
+}
+/* ?pin= 으로 들어온 경우: 로그인하고 서버 데이터를 불러온 뒤에만 처리한다.
+   먼저 처리하면 서버 로드가 방금 넣은 기록을 덮어쓸 수 있다 */
+function maybeStartPendingPin() {
+  if (!pendingPin || pinStarted) return;
+  if (!auth.user || auth.loadedFor !== auth.user.id) return;
+  pinStarted = true;
+  var url = pendingPin;
+  pendingPin = "";
+  removePinParam();
+  startPinImport(url);
+}
 
 /* ---------- Supabase 로그인 · 저장 ---------- */
 function syncLineHTML() {
@@ -1987,7 +2308,8 @@ function sendLoginLink() {
   render();
   sb.auth.signInWithOtp({
     email: email,
-    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+    options: { emailRedirectTo: window.location.origin + window.location.pathname +
+      (pendingPin ? "?pin=" + encodeURIComponent(pendingPin) : "") }
   }).then(function (res) {
     auth.sending = false;
     if (res.error) {
@@ -2038,6 +2360,7 @@ function initSupabase() {
         db = normalizeDb(null);
         s.page = "closet"; s.draft = null; s.editor = null;
         s.check = null; s.picked = []; s.modal = null;
+        s.pin = null; s.pinDraft = ""; s.checkDetail = null;
         pendingImport = null;
         setStatus("local");
         render();
