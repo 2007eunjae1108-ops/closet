@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1854-2">
+<meta name="app-version" content="2026-12-29-1900-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -457,17 +457,28 @@
   .sheet{max-height:calc(100dvh - 32px);overflow-y:auto}
   /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
   .set-pic.check-pic>img{object-fit:cover}
-  /* 체크 기록 카드: 사진 아래 박스 안에 적어둔 필요한 옷 이름만 검정·회색
-     글씨로 가운데 정렬해 보여준다. 여러 개면 두 줄로 나눠 담고, 한 개여도
-     박스 높이는 두 줄 기준으로 맞춰 카드 높이가 들쭉날쭉하지 않게 한다 */
-  .check-needs{
-    margin-top:8px;background:var(--soft);border:1px solid var(--line);
-    border-radius:12px;padding:8px 6px;text-align:center;
-    font-size:13px;font-weight:600;color:var(--ink2);line-height:1.45;
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    min-height:calc(1.45em * 2 + 18px);
+  /* 체크 기록 카드: 사진 아래 두꺼운 박스 없이 '필요한 옷 N벌' 글씨와
+     화살표만 얇게 두고, 누르면 그 아래에 적어둔 이름들이 펼쳐진다 */
+  .set-grid.check-grid{align-items:start}
+  .check-needs-toggle{
+    width:100%;background:none;border-radius:0;padding:7px 2px 3px;min-height:32px;
+    display:flex;align-items:center;justify-content:center;gap:4px;
+    font-size:12.5px;font-weight:600;color:var(--ink2);line-height:1.3;
   }
-  .check-needs span{display:block;max-width:100%;overflow-wrap:anywhere}
+  .check-needs-toggle:active{transform:none}
+  .check-needs-toggle .chev{
+    width:11px;height:7px;flex:none;color:var(--faint);
+    transition:transform .18s ease;
+  }
+  .check-needs-toggle.open .chev{transform:rotate(180deg)}
+  .check-needs-list{
+    text-align:center;font-size:12.5px;color:var(--sub);line-height:1.55;
+    padding:1px 2px 2px;
+  }
+  .check-needs-list span{display:block;max-width:100%;overflow-wrap:anywhere}
+  @media (prefers-reduced-motion:reduce){
+    .check-needs-toggle .chev{transition:none}
+  }
   /* 체크 보기 전환: 화면 맨 위가 아니라 사진 목록 바로 위 원래 자리에,
      옷장 대분류처럼 '체크 기록'·'필요한 옷' 둘 다 알약 칩(.chips)으로
      나란히 둔다. 선택된 쪽만 검은 알약(.on), 다른 쪽은 흰 알약 */
@@ -1139,6 +1150,7 @@ var s = {
   checkTab: "records",    /* 체크 보기: records(체크 기록) | needed(필요한 옷 순위) */
   focusNeed: false,       /* 없음으로 표시한 직후 필요한 옷 입력칸에 포커스 */
   checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
+  checkNeedsOpen: {},     /* 체크 카드에서 필요한 옷 이름 펼친 기록 (인덱스 → true) */
   checkPhotoIdx: null,    /* 상세에서 사진만 바꾸는 기록의 인덱스 */
   modal: null             /* {kind, id} */
 };
@@ -1713,7 +1725,8 @@ var pages = {
       return h;
     }
 
-    var h = "";
+    /* 맨 상단 원래 제목 글씨 */
+    var h = head("체크");
     if (!s.check) {
       h += '<button class="upload" data-act="addcheck">' +
         '<span class="up-plus">' + plusIcon(22, 1.8) + "</span><strong>코디 사진 올리기</strong>" +
@@ -1746,10 +1759,10 @@ var pages = {
     }
 
     /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게.
-       사진 아래 박스에는 적어둔 필요한 옷 이름만 가운데 정렬로 보여주고,
-       여러 개면 두 줄로 나눈다 */
+       사진 아래에는 박스 없이 '필요한 옷 N벌' 글씨와 화살표만 두고,
+       누르면 그 아래에 적어둔 이름들이 펼쳐진다 */
     if (db.checks.length) {
-      h += '<div class="set-grid">' + db.checks.map(function (x, idx) {
+      h += '<div class="set-grid check-grid">' + db.checks.map(function (x, idx) {
         var miss = checkMissingCount(x);
         var picked = x.ids.length;
         /* 적어둔 필요한 옷 이름 (중복은 한 번만) */
@@ -1757,27 +1770,31 @@ var pages = {
         checkNeedEntries(x).forEach(function (e) {
           if (!needNames.includes(e.name)) needNames.push(e.name);
         });
-        /* 박스 안 글씨: 하나면 한 줄, 여러 개면 절반씩 두 줄로 나눈다 */
-        var needLines = [];
-        if (needNames.length === 1) {
-          needLines = [needNames[0]];
-        } else if (needNames.length > 1) {
-          var half = Math.ceil(needNames.length / 2);
-          needLines = [needNames.slice(0, half).join(", "),
-                       needNames.slice(half).join(", ")];
-        }
+        var needsOpen = !!s.checkNeedsOpen[idx];
+        var chev = '<svg class="chev" viewBox="0 0 12 8" fill="none" stroke="currentColor" ' +
+          'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M1.5 1.8L6 6.2l4.5-4.4"/></svg>';
         return '<div class="set-cell">' +
           '<button class="set-open" data-act="opencheck" data-id="' + idx +
           '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + "벌" +
           (needNames.length ? ", 필요한 옷 " + esc(needNames.join(", ")) : "") + '">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
-          (needLines.length
-            ? '<div class="check-needs" title="' + esc(needNames.join(", ")) + '">' +
-              needLines.map(function (line) {
-                return "<span>" + esc(line) + "</span>";
-              }).join("") + "</div>"
+          "</button>" +
+          (needNames.length
+            ? '<button class="check-needs-toggle' + (needsOpen ? " open" : "") +
+              '" data-act="togglecheckneeds" data-id="' + idx +
+              '" aria-expanded="' + needsOpen +
+              '" aria-label="필요한 옷 ' + needNames.length + "벌 " +
+              (needsOpen ? "접기" : "펼치기") + '">' +
+              "<span>필요한 옷 " + needNames.length + "벌</span>" + chev + "</button>" +
+              (needsOpen
+                ? '<div class="check-needs-list">' +
+                  needNames.map(function (name) {
+                    return "<span>" + esc(name) + "</span>";
+                  }).join("") + "</div>"
+                : "")
             : "") +
-          "</button></div>";
+          "</div>";
       }).join("") + "</div>";
     }
     return h;
@@ -2753,6 +2770,12 @@ document.addEventListener("click", function (e) {
     }
     case "checktab":
       s.checkTab = d.id === "needed" ? "needed" : "records";
+      render();
+      break;
+    case "togglecheckneeds":
+      /* 카드 아래 '필요한 옷 N벌' 화살표: 이름 목록 펼치기/접기 */
+      if (s.checkNeedsOpen[d.id]) delete s.checkNeedsOpen[d.id];
+      else s.checkNeedsOpen[d.id] = true;
       render();
       break;
     case "openslot":
