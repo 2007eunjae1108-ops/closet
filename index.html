@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1702">
+<meta name="app-version" content="2026-12-29-1703">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -270,30 +270,32 @@
   .check-photo img{width:100%;max-height:62vh;object-fit:contain;display:block}
   /* 체크 보드: 왼쪽 코디 사진, 오른쪽에 상의·하의·아우터·신발·기타 자리.
      자리를 누르면 아래 시트에서 그 분류 옷을 고르거나 없음으로 표시한다.
-     자리 오른쪽 위 ×로 필요 없는 자리를 지우면 남은 자리가 그만큼 커진다:
-     보드 최소 높이를 자리 5개 높이로 잡아 두고 자리들이 flex로 나눠 가지며,
-     사진 칸·글자도 자리 개수(data-count)에 맞춰 같이 커진다 */
+     한 분류에서 여러 벌을 고르면 벌 수만큼 자리가 나뉘어 각각 사진·이름이 뜬다.
+     사진 칸 너비·높이는 자리 개수와 무관하게 고정이라 자리를 지워도 사진이
+     작아지지 않고, 남은 자리는 높이만 조금씩 커지며 가운데로 모인다.
+     자리가 많아 사진보다 길어지면 사진은 위에 붙어 따라온다 */
   .check-board{
     display:grid;grid-template-columns:minmax(0,1.15fr) minmax(150px,1fr);
-    gap:10px;align-items:stretch;margin-top:10px;min-height:412px;
+    gap:10px;align-items:start;margin-top:10px;min-height:412px;
   }
-  /* 자리가 1~2개면 자리 칸을 넓혀 사진·이름이 크게 보이게 한다 */
-  .check-board[data-count="2"]{grid-template-columns:minmax(0,1fr) minmax(170px,1.15fr)}
-  .check-board[data-count="1"]{grid-template-columns:minmax(0,.95fr) minmax(180px,1.2fr)}
   .check-board.no-slots{grid-template-columns:minmax(0,1fr);min-height:0}
-  .check-board .check-photo{min-height:0}
+  .check-board .check-photo{height:412px;position:sticky;top:12px}
   .check-board .check-photo img{height:100%;max-height:none;object-fit:contain}
+  .check-board.no-slots .check-photo{height:auto;position:static}
   .check-board.no-slots .check-photo img{height:auto;max-height:62vh}
-  .check-slots{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .check-slot-wrap{position:relative;flex:1 1 0;display:flex;min-height:76px;min-width:0}
+  .check-slots{
+    display:flex;flex-direction:column;justify-content:center;gap:8px;
+    min-width:0;min-height:412px;
+  }
+  .check-slot-wrap{position:relative;flex:none;display:flex;min-height:76px;min-width:0}
   .check-slot{
-    flex:1;display:flex;align-items:center;gap:9px;width:100%;min-width:0;
+    flex:1;display:flex;align-items:center;gap:7px;width:100%;min-width:0;
     text-align:left;background:var(--surface);border:1px solid var(--line);
-    border-radius:16px;padding:8px 40px 8px 9px;min-height:76px;
+    border-radius:16px;padding:8px 34px 8px 8px;min-height:76px;
   }
   /* 고른 옷 사진 + 그 아래 이름(없으면 브랜드, 둘 다 없으면 중분류) */
   .slot-figure{
-    flex:none;width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;
+    flex:none;width:56px;display:flex;flex-direction:column;align-items:center;gap:4px;
   }
   .slot-name{
     display:block;max-width:100%;font-size:11px;line-height:1.3;color:var(--ink2);
@@ -313,7 +315,7 @@
   .check-slot.empty{border-style:dashed;border-color:#d4d4d4;background:#fcfcfc}
   .check-slot.missing{border-color:#bdbdbd;background:#f7f7f7}
   .slot-pic{
-    position:relative;width:42px;height:44px;flex:none;border-radius:11px;
+    position:relative;width:40px;height:44px;flex:none;border-radius:11px;
     background:var(--soft);display:flex;align-items:center;justify-content:center;
     color:#d2d2d2;overflow:hidden;
   }
@@ -325,70 +327,52 @@
     background:#fff;border:1px solid var(--line);color:var(--sub);
     display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;
   }
-  .slot-count{
-    position:absolute;top:4px;right:4px;min-width:20px;height:20px;padding:0 5px;
-    border-radius:99px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;
-    display:flex;align-items:center;justify-content:center;
-  }
   .slot-text{flex:1;min-width:0}
   .slot-text b{display:block;font-size:14.5px}
   .slot-text span{
     display:block;font-size:11.5px;color:var(--sub);margin-top:3px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
-  .slot-state{
-    flex:none;font-size:11px;font-weight:700;border-radius:99px;
-    background:var(--soft);color:var(--sub);padding:5px 7px;
-  }
-  .check-slot.filled .slot-state{background:var(--ink);color:#fff}
-  .check-slot.missing .slot-state{
-    background:#fff;border:1.5px solid var(--ink);color:var(--ink);padding:3.5px 6px;
-  }
-  /* 자리가 줄수록 사진 칸과 실루엣이 커진다 (카드 자체는 flex로 이미 커짐) */
+  /* 자리가 줄수록 카드 높이와 옷 사진만 조금씩 커진다 (코디 사진 칸은 고정) */
   .slot-pic{transition:width .25s ease,height .25s ease}
-  .check-slots[data-count="4"] .slot-figure{width:76px}
-  .check-slots[data-count="4"] .slot-pic{width:52px;height:58px}
-  .check-slots[data-count="4"] .slot-pic svg{width:38px;height:38px}
-  .check-slots[data-count="3"] .slot-figure{width:80px}
-  .check-slots[data-count="3"] .slot-pic{width:56px;height:62px}
-  .check-slots[data-count="3"] .slot-pic svg{width:44px;height:44px}
-  .check-slots[data-count="2"] .slot-figure{width:98px}
-  .check-slots[data-count="2"] .slot-pic{width:74px;height:92px}
-  .check-slots[data-count="2"] .slot-pic svg{width:54px;height:54px}
-  .check-slots[data-count="2"] .slot-name{font-size:12px}
-  .check-slots[data-count="1"] .slot-figure{width:112px}
-  .check-slots[data-count="1"] .slot-pic{width:88px;height:110px}
-  .check-slots[data-count="1"] .slot-pic svg{width:64px;height:64px}
-  .check-slots[data-count="1"] .slot-name{font-size:12.5px}
+  .check-slots[data-count="4"] .check-slot-wrap{min-height:86px}
+  .check-slots[data-count="4"] .slot-figure{width:62px}
+  .check-slots[data-count="4"] .slot-pic{width:44px;height:48px}
+  .check-slots[data-count="4"] .slot-pic svg{width:36px;height:36px}
+  .check-slots[data-count="3"] .check-slot-wrap{min-height:98px}
+  .check-slots[data-count="3"] .slot-figure{width:66px}
+  .check-slots[data-count="3"] .slot-pic{width:48px;height:54px}
+  .check-slots[data-count="3"] .slot-pic svg{width:40px;height:40px}
+  .check-slots[data-count="2"] .check-slot-wrap{min-height:112px}
+  .check-slots[data-count="2"] .slot-figure{width:70px}
+  .check-slots[data-count="2"] .slot-pic{width:52px;height:60px}
+  .check-slots[data-count="2"] .slot-pic svg{width:44px;height:44px}
+  .check-slots[data-count="2"] .slot-name{font-size:11.5px}
+  .check-slots[data-count="1"] .check-slot-wrap{min-height:128px}
+  .check-slots[data-count="1"] .slot-figure{width:76px}
+  .check-slots[data-count="1"] .slot-pic{width:56px;height:66px}
+  .check-slots[data-count="1"] .slot-pic svg{width:48px;height:48px}
+  .check-slots[data-count="1"] .slot-name{font-size:12px}
   .check-slots[data-count="2"] .slot-text b,
-  .check-slots[data-count="1"] .slot-text b{font-size:16px}
-  .check-slots[data-count="2"] .slot-text span,
-  .check-slots[data-count="1"] .slot-text span{font-size:12.5px}
-  /* 자리 1~2개면 사진·이름만으로 상태가 보여서 ✓/없음 알약은 접어 글자 자리를 넓힌다 */
-  .check-slots[data-count="2"] .slot-state,
-  .check-slots[data-count="1"] .slot-state{display:none}
+  .check-slots[data-count="1"] .slot-text b{font-size:15px}
   @media (prefers-reduced-motion:reduce){
     .slot-pic{transition:none}
   }
   @media (max-width:370px){
-    .check-board{grid-template-columns:minmax(0,1.1fr) minmax(148px,1fr);gap:8px;min-height:412px}
-    .check-board.no-slots{min-height:0}
-    .check-slot-wrap{min-height:76px}
-    .check-slot{gap:7px;padding:7px 36px 7px 7px;min-height:76px}
-    .slot-figure{width:58px}
+    .check-board{grid-template-columns:minmax(0,1.1fr) minmax(148px,1fr);gap:8px}
+    .check-slot{gap:6px;padding:7px 32px 7px 7px}
+    .slot-figure{width:54px}
     .slot-name{font-size:10.5px}
-    .slot-pic{width:38px;height:42px}
-    .check-slots[data-count="4"] .slot-figure{width:64px}
-    .check-slots[data-count="4"] .slot-pic{width:42px;height:48px}
-    .check-slots[data-count="3"] .slot-figure{width:72px}
-    .check-slots[data-count="3"] .slot-pic{width:48px;height:56px}
-    .check-slots[data-count="2"] .slot-figure{width:84px}
-    .check-slots[data-count="2"] .slot-pic{width:60px;height:76px}
-    .check-slots[data-count="1"] .slot-figure{width:96px}
-    .check-slots[data-count="1"] .slot-pic{width:72px;height:92px}
+    .slot-pic{width:36px;height:40px}
+    .check-slots[data-count="4"] .slot-figure{width:58px}
+    .check-slots[data-count="4"] .slot-pic{width:40px;height:44px}
+    .check-slots[data-count="3"] .slot-figure{width:62px}
+    .check-slots[data-count="3"] .slot-pic{width:44px;height:50px}
+    .check-slots[data-count="2"] .slot-figure{width:66px}
+    .check-slots[data-count="2"] .slot-pic{width:48px;height:56px}
+    .check-slots[data-count="1"] .slot-figure{width:70px}
+    .check-slots[data-count="1"] .slot-pic{width:52px;height:62px}
     .slot-text b{font-size:13.5px}
-    .slot-state{padding:4px 5px}
-    .check-slot.missing .slot-state{padding:2.5px 4px}
   }
   /* 자리 시트: 없음/비우기 + 그 분류 옷 그리드 + 아래 고정 완료 */
   .slot-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
@@ -1077,25 +1061,33 @@ function slotIcon(cat) {
   return '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="' +
     (paths[cat] || paths["기타"]) + '"/>' + extra + "</svg>";
 }
+/* 자리 카드: 고른 옷이 여러 벌이면 벌 수만큼 칸이 나뉘어
+   각각 옷 사진과 이름이 뜬다. 비었거나 옷 없이 없음 표시한 자리는 한 칸 */
 function checkSlotHTML(x, cat) {
   var slot = x.slots[cat] || emptySlot();
-  var items = slot.ids.map(find).filter(Boolean);
-  var missing = slotIsMissing(slot);
-  var filled = slot.ids.length > 0;
-  var pic, text, state, itemName = "";
-  if (items.length) {
-    pic = '<img src="' + items[0].img + '" alt="">' +
-      (slot.ids.length > 1 ? '<span class="slot-count">+' + (slot.ids.length - 1) + "</span>" : "");
+  if (slot.ids.length) {
+    return slot.ids.map(function (id) {
+      return checkSlotCardHTML(cat, slot, id);
+    }).join("");
+  }
+  return checkSlotCardHTML(cat, slot, null);
+}
+function checkSlotCardHTML(cat, slot, itemId) {
+  var item = itemId ? find(itemId) : null;
+  var missing = itemId ? slot.missingIds.includes(itemId) : !!slot.missing;
+  var filled = !!itemId;
+  var pic, text, itemName = "";
+  if (item) {
+    pic = '<img src="' + item.img + '" alt="">';
     /* 사진 아래 이름: 이름이 없으면 브랜드, 둘 다 없으면 중분류 */
-    itemName = items[0].name || items[0].brand || items[0].sub || items[0].cat || "";
-    var secondary = [items[0].brand, items[0].sub].filter(function (v) {
+    itemName = item.name || item.brand || item.sub || item.cat || "";
+    var secondary = [item.brand, item.sub].filter(function (v) {
       return v && v !== itemName;
     })[0] || "";
-    text = missing ? "없는 옷"
-      : (slot.ids.length > 1 ? "외 " + (slot.ids.length - 1) + "벌" : secondary);
+    text = missing ? "없는 옷" : secondary;
   } else if (filled) {
     pic = slotIcon(cat);
-    text = "옷 정보 없음";
+    text = missing ? "없는 옷" : "옷 정보 없음";
   } else if (missing) {
     pic = slotIcon(cat);
     text = "없는 옷";
@@ -1103,11 +1095,19 @@ function checkSlotHTML(x, cat) {
     pic = slotIcon(cat) + '<span class="slot-plus" aria-hidden="true">+</span>';
     text = "눌러서 고르기";
   }
-  state = missing ? "없음" : "";
   var label = cat + " 자리, " +
     (itemName ? itemName + (missing ? ", 없음으로 표시됨" : "")
               : (missing ? "없음으로 표시됨" : (filled ? text : "비어 있음"))) +
     ", 눌러서 고르기";
+  /* ×는 이 칸만 지운다: 옷이 든 칸은 그 옷만 빼고,
+     빈 칸·없음 칸은 자리 자체를 숨긴다(아래에서 다시 추가 가능) */
+  var del = filled
+    ? '<button class="slot-del" data-act="delslotitem" data-id="' + esc(cat) +
+      '" data-item="' + esc(itemId) + '" aria-label="' +
+      esc(cat + " 자리에서 " + (itemName || "이 옷") + " 빼기") +
+      '" title="이 옷 빼기">×</button>'
+    : '<button class="slot-del" data-act="delslot" data-id="' + esc(cat) +
+      '" aria-label="' + esc(cat) + ' 자리 삭제" title="' + esc(cat) + ' 자리 삭제">×</button>';
   return '<div class="check-slot-wrap">' +
     '<button class="check-slot' + (filled ? " filled" : "") +
     (missing ? " missing" : "") + (!filled && !missing ? " empty" : "") +
@@ -1119,11 +1119,7 @@ function checkSlotHTML(x, cat) {
     "</span>" +
     '<span class="slot-text"><b>' + esc(cat) + "</b>" +
     (text ? "<span>" + esc(text) + "</span>" : "") + "</span>" +
-    (state ? '<span class="slot-state" aria-hidden="true">' + state + "</span>" : "") +
-    "</button>" +
-    '<button class="slot-del" data-act="delslot" data-id="' + esc(cat) +
-    '" aria-label="' + esc(cat) + ' 자리 삭제" title="' + esc(cat) + ' 자리 삭제">×</button>' +
-    "</div>";
+    "</button>" + del + "</div>";
 }
 /* 사진 왼쪽, 자리 오른쪽 보드 (상세·새 체크 공용).
    삭제한 자리는 보드 아래에서 다시 추가할 수 있다 */
@@ -1131,11 +1127,16 @@ function checkBoardHTML(x, alt) {
   ensureCheckSlots(x);
   var visible = visibleCheckSlotCats(x);
   var hidden = hiddenCheckSlotCats(x);
+  /* 칸 수: 여러 벌 고른 분류는 벌 수만큼 칸이 나뉘므로 그만큼 센다 */
+  var cardCount = visible.reduce(function (n, c) {
+    var slot = x.slots[c];
+    return n + Math.max(1, slot ? slot.ids.length : 0);
+  }, 0);
   var h = '<div class="check-board' + (visible.length ? "" : " no-slots") +
-    '" data-count="' + visible.length + '">' +
+    '" data-count="' + cardCount + '">' +
     '<div class="check-photo"><img src="' + esc(x.img) + '" alt="' + esc(alt) + '"></div>';
   if (visible.length) {
-    h += '<div class="check-slots" data-count="' + visible.length + '">' +
+    h += '<div class="check-slots" data-count="' + cardCount + '">' +
       visible.map(function (c) { return checkSlotHTML(x, c); }).join("") +
       "</div>";
   }
@@ -1421,9 +1422,7 @@ var pages = {
         '<div class="pin-add">' +
         '<input type="text" id="pinInput" placeholder="핀 또는 보드 링크 붙여넣기" inputmode="url" ' +
         'autocapitalize="none" spellcheck="false" value="' + esc(s.pinDraft) + '">' +
-        '<button data-act="pinfrominput">가져오기</button></div>' +
-        '<p class="hint">핀 링크를 붙여넣으면 사진 한 장을, 보드 링크를 붙여넣으면 보드 속 사진들을 골라 체크에 넣을 수 있어요. ' +
-        "아이폰 단축어에서 이 주소 뒤에 ?pin=링크 를 붙여 열어도 같은 화면이 떠요.</p>";
+        '<button data-act="pinfrominput">가져오기</button></div>';
     } else {
       var c = s.check;
       ensureCheckSlots(c);
@@ -2269,6 +2268,24 @@ document.addEventListener("click", function (e) {
         clearSlot(slotToClear);
         commitCheckEdit(clearX);
         render();
+      }
+      break;
+    }
+    case "delslotitem": {
+      /* 옷이 든 칸의 ×: 그 옷 한 벌만 자리에서 뺀다 (다른 벌·자리는 그대로) */
+      var itemX = activeCheck();
+      if (itemX) {
+        ensureCheckSlots(itemX);
+        var itemSlot = itemX.slots[d.id];
+        if (itemSlot && d.item) {
+          itemSlot.ids = itemSlot.ids.filter(function (id) { return id !== d.item; });
+          itemSlot.missingIds = itemSlot.missingIds.filter(function (id) {
+            return id !== d.item;
+          });
+          commitCheckEdit(itemX);
+          render();
+          toast(d.id + " 자리에서 뺐어요");
+        }
       }
       break;
     }
