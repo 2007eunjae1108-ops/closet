@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1920-1">
+<meta name="app-version" content="2026-12-29-1922-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -267,8 +267,22 @@
   }
   /* 화살표 높이를 옆 글자 높이(약 0.92em)에 맞춘다 */
   .back svg{width:.62em;height:.92em;flex:none;display:block}
-  .hero-pic{margin-top:12px;aspect-ratio:1;border-radius:18px;background:var(--soft);padding:8px}
-  .hero-pic img{padding:10px}
+  .hero-pic{margin-top:12px;aspect-ratio:1;border-radius:18px;background:var(--soft)}
+  /* 옷 사진 위치 편집: 상세 사진 칸에서 끌어서 옮기고 핀치로 크기를 맞춘다.
+     맞춘 위치(imgView)는 저장돼 옷장 목록·체크 자리 등 모든 칸에 그대로 뜬다 */
+  .pic img,.slot-pic>img,.set-fallback img{transform-origin:center}
+  .hero-pic.photo-edit{
+    touch-action:none;cursor:grab;outline:none;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  }
+  .hero-pic.photo-edit:active{cursor:grabbing}
+  .hero-pic.photo-edit:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+  .hero-pic.photo-edit img{pointer-events:none;-webkit-user-drag:none;will-change:transform}
+  .img-edit-tools{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .img-edit-tools>span{flex:none;font-size:13.5px;font-weight:600;color:var(--ink2)}
+  .img-edit-tools input[type="range"]{flex:1;min-width:0;accent-color:var(--ink);height:32px}
+  .img-edit-tools .img-scale-val{flex:none;width:46px;text-align:right;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .img-edit-tools button{flex:none;padding:9px 13px;min-height:38px;font-size:13.5px;font-weight:600}
   .row{display:flex;gap:8px;margin-top:10px}
   .row button{flex:1}
   .hint{color:var(--sub);font-size:13.5px;line-height:1.65;margin:10px 2px 0}
@@ -1199,6 +1213,28 @@ function strList(v) {
   if (typeof v === "string" && v.trim()) return [v.trim()];
   return [];
 }
+/* 옷 사진 위치 편집값: x·y는 사진 칸 너비·높이의 %, scale은 배율.
+   기본값(가운데·1배)이거나 값이 이상하면 null이라 저장 데이터에 남지 않는다 */
+function normImgView(v) {
+  if (!v || typeof v !== "object") return null;
+  function num(x, lo, hi, dflt) {
+    x = +x;
+    if (!isFinite(x)) x = dflt;
+    return Math.round(Math.max(lo, Math.min(hi, x)) * 100) / 100;
+  }
+  var out = {
+    x: num(v.x, -60, 60, 0),
+    y: num(v.y, -60, 60, 0),
+    scale: num(v.scale, 0.4, 3.5, 1)
+  };
+  return (out.x === 0 && out.y === 0 && out.scale === 1) ? null : out;
+}
+function imgViewStyle(item) {
+  var v = normImgView(item && item.imgView);
+  return v
+    ? ' style="transform:translate(' + v.x + "%," + v.y + "%) scale(" + v.scale + ')"'
+    : "";
+}
 function migrateItem(i, idx) {
   var o = Object.assign({
     name: "", brand: "", cat: "기타", sub: "", img: "",
@@ -1211,6 +1247,8 @@ function migrateItem(i, idx) {
   o.cat = o.cat ? String(o.cat) : "기타";
   o.sub = o.sub ? String(o.sub) : "";
   o.img = o.img ? String(o.img) : "";
+  o.imgView = normImgView(i.imgView);
+  if (!o.imgView) delete o.imgView;
 
   var features = strList(i.features);
   function addTags(list) {
@@ -1318,7 +1356,7 @@ function tile(i, mode, missingIds) {
   var attr = mode === "view" ? 'data-open="' + i.id + '"' : 'data-' + mode + '="' + i.id + '"';
   if (mode === "slotpick" || mode === "pick") attr += ' aria-pressed="' + picked + '"';
   return '<button class="tile' + (picked ? " picked" : "") + (missing ? " missing" : "") + '" ' + attr + '>' +
-    '<div class="pic"><img src="' + i.img + '" alt="">' + badge + "</div>" +
+    '<div class="pic"><img src="' + i.img + '" alt=""' + imgViewStyle(i) + ">" + badge + "</div>" +
     '<div class="name">' + esc(i.brand || i.name || i.sub || i.cat) + "</div>" +
     (i.created ? '<div class="meta">' + esc(i.created) + "</div>" : "") +
     "</button>";
@@ -1389,7 +1427,7 @@ function checkSlotCardHTML(cat, slot, card) {
   var filled = card.kind === "item";
   var pic, text, itemName = "";
   if (item) {
-    pic = '<img src="' + item.img + '" alt="">';
+    pic = '<img src="' + item.img + '" alt=""' + imgViewStyle(item) + ">";
     /* 사진 아래 이름: 이름이 없으면 브랜드, 둘 다 없으면 중분류 */
     itemName = item.name || item.brand || item.sub || item.cat || "";
     var secondary = [item.brand, item.sub].filter(function (v) {
@@ -1595,7 +1633,7 @@ function setTile(x, idx) {
         .map(function (l) { return layerHTML(l, false, false); }).join("") + "</div>";
   } else if (items.length) {
     pic = '<div class="set-fallback' + (items.length === 1 ? " single" : "") + '">' +
-      items.map(function (i) { return '<img src="' + i.img + '" alt="">'; }).join("") + "</div>";
+      items.map(function (i) { return '<img src="' + i.img + '" alt=""' + imgViewStyle(i) + ">"; }).join("") + "</div>";
   } else {
     pic = "";
   }
@@ -1766,7 +1804,25 @@ var pages = {
     var o = s.draft;
     var isSaved = !!find(o.id);
     var h = backBtn("closet", "옷장");
-    h += '<div class="pic hero-pic">' + (s.busy ? esc(s.busy) : '<img src="' + o.img + '" alt="">') + "</div>";
+    h += '<div class="pic hero-pic' + (!s.busy && o.img ? " photo-edit" : "") +
+      '" id="heroPic"' +
+      (!s.busy && o.img
+        ? ' tabindex="0" role="img" aria-label="사진 위치 편집 칸. 끌어서 옮기고 두 손가락으로 크기를 맞춰요"'
+        : "") + ">" +
+      (s.busy ? esc(s.busy)
+        : '<img id="heroImg" src="' + o.img + '" alt="" draggable="false"' +
+          imgViewStyle(o) + ">") + "</div>";
+    if (!s.busy && o.img) {
+      var view = normImgView(o.imgView) || { x: 0, y: 0, scale: 1 };
+      h += '<div class="img-edit-tools"><span>크기</span>' +
+        '<input type="range" id="imgScale" min="0.4" max="3.5" step="0.01" value="' +
+        view.scale + '" aria-label="사진 크기">' +
+        '<span class="img-scale-val" id="imgScaleVal">' +
+        Math.round(view.scale * 100) + "%</span>" +
+        '<button data-act="resetview">처음으로</button></div>' +
+        '<p class="hint">사진을 끌어서 위치를 옮기고, 두 손가락을 벌리거나 크기 막대로 ' +
+        "크기를 맞춰요. 저장하면 옷장 목록에도 이 위치로 고정돼요.</p>";
+    }
     if (!s.busy && o.origImg) {
       h += '<div class="row"><button data-act="togglebg">' +
         (o.bgRemoved ? "원본 사진으로 되돌리기" : "배경 지우기") + "</button></div>";
@@ -1982,7 +2038,7 @@ function editorTile(i) {
   var move = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M8.5 6.5L12 3l3.5 3.5M8.5 17.5L12 21l3.5-3.5M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5"/></svg>';
   return '<div class="tile etile" data-item="' + i.id + '" role="button" aria-label="' +
     esc(i.brand || i.sub || i.cat) + ' 캔버스에 올리기">' +
-    '<div class="pic"><img src="' + i.img + '" alt="" draggable="false">' +
+    '<div class="pic"><img src="' + i.img + '" alt="" draggable="false"' + imgViewStyle(i) + ">" +
     '<span class="drag-handle" aria-hidden="true">' + move + "</span></div>" +
     '<div class="name">' + esc(i.brand || i.name || i.sub || i.cat) + "</div>" +
     (i.created ? '<div class="meta">' + esc(i.created) + "</div>" : "") +
@@ -2291,6 +2347,100 @@ function bindEditor() {
   });
 }
 
+/* 옷 상세/추가 사진 편집: 한 손가락(마우스) 드래그로 위치 이동,
+   두 손가락 핀치·크기 막대·휠로 크기 조절. 값은 draft.imgView에 바로
+   들어가고, 아래 저장 버튼을 눌러야 옷 데이터에 고정된다 */
+function bindPhotoEdit() {
+  var box = $("#heroPic"), img = $("#heroImg"), slider = $("#imgScale");
+  if (!box || !img || !s.draft || s.busy) return;
+  var view = normImgView(s.draft.imgView) || { x: 0, y: 0, scale: 1 };
+  s.draft.imgView = view;
+  function apply() {
+    view.x = clamp(view.x, -60, 60);
+    view.y = clamp(view.y, -60, 60);
+    view.scale = clamp(view.scale, 0.4, 3.5);
+    img.style.transform = "translate(" + view.x + "%," + view.y +
+      "%) scale(" + view.scale + ")";
+    if (slider && +slider.value !== view.scale) slider.value = view.scale;
+    var lab = $("#imgScaleVal");
+    if (lab) lab.textContent = Math.round(view.scale * 100) + "%";
+  }
+  var pointers = {}, drag = null, pinch = null;
+  function pointerList() {
+    return Object.keys(pointers).map(function (k) { return pointers[k]; });
+  }
+  box.addEventListener("pointerdown", function (e) {
+    pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { box.setPointerCapture(e.pointerId); } catch (err) {}
+    var pts = pointerList();
+    if (pts.length === 2) {
+      pinch = {
+        dist: Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+        midx: (pts[0].x + pts[1].x) / 2, midy: (pts[0].y + pts[1].y) / 2,
+        x: view.x, y: view.y, scale: view.scale
+      };
+      drag = null;
+    } else if (pts.length === 1) {
+      drag = { sx: e.clientX, sy: e.clientY, ox: view.x, oy: view.y };
+      pinch = null;
+    }
+    e.preventDefault();
+  });
+  box.addEventListener("pointermove", function (e) {
+    if (!pointers[e.pointerId]) return;
+    pointers[e.pointerId].x = e.clientX;
+    pointers[e.pointerId].y = e.clientY;
+    var rect = box.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var pts = pointerList();
+    if (pinch && pts.length >= 2) {
+      var dist = Math.max(10, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      view.scale = pinch.scale * (dist / pinch.dist);
+      view.x = pinch.x + (((pts[0].x + pts[1].x) / 2 - pinch.midx) / rect.width) * 100;
+      view.y = pinch.y + (((pts[0].y + pts[1].y) / 2 - pinch.midy) / rect.height) * 100;
+      apply();
+    } else if (drag && pts.length === 1) {
+      view.x = drag.ox + ((e.clientX - drag.sx) / rect.width) * 100;
+      view.y = drag.oy + ((e.clientY - drag.sy) / rect.height) * 100;
+      apply();
+    }
+    e.preventDefault();
+  });
+  function endPointer(e) {
+    delete pointers[e.pointerId];
+    var pts = pointerList();
+    pinch = null;
+    /* 핀치에서 한 손가락만 떼면 남은 손가락 기준으로 드래그를 이어
+       사진이 튀지 않게 한다 */
+    drag = pts.length === 1
+      ? { sx: pts[0].x, sy: pts[0].y, ox: view.x, oy: view.y } : null;
+  }
+  box.addEventListener("pointerup", endPointer);
+  box.addEventListener("pointercancel", endPointer);
+  box.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    view.scale = view.scale * Math.exp(-e.deltaY * 0.0015);
+    apply();
+  }, { passive: false });
+  box.addEventListener("keydown", function (e) {
+    var step = e.shiftKey ? 5 : 1, used = true;
+    if (e.key === "ArrowLeft") view.x -= step;
+    else if (e.key === "ArrowRight") view.x += step;
+    else if (e.key === "ArrowUp") view.y -= step;
+    else if (e.key === "ArrowDown") view.y += step;
+    else if (e.key === "+" || e.key === "=") view.scale *= 1.05;
+    else if (e.key === "-" || e.key === "_") view.scale /= 1.05;
+    else used = false;
+    if (used) { e.preventDefault(); apply(); }
+  });
+  if (slider) {
+    slider.addEventListener("input", function () {
+      view.scale = +slider.value;
+      apply();
+    });
+  }
+}
+
 /* ---------- 네비 · 모달 ---------- */
 var NAV = [
   ["closet", "옷장"], ["codi", "코디"], ["check", "✓"], ["my", "person"]
@@ -2507,6 +2657,7 @@ function render() {
   renderNav();
   renderModal();
   if (s.page === "pick") bindEditor();
+  if (s.page === "edit") bindPhotoEdit();
   maybeStartPendingPin();
 }
 
@@ -3321,6 +3472,8 @@ document.addEventListener("click", function (e) {
       if (!o || !o.img) break;
       var clean = JSON.parse(JSON.stringify(o));
       delete clean.origImg; delete clean.hiImg; delete clean.bgRemoved;
+      clean.imgView = normImgView(clean.imgView);
+      if (!clean.imgView) delete clean.imgView;
       if (!Array.isArray(clean.color)) clean.color = clean.color ? [clean.color] : [];
       if (!clean.created) clean.created = today();
       var n = db.items.findIndex(function (i) { return i.id === clean.id; });
@@ -3331,16 +3484,19 @@ document.addEventListener("click", function (e) {
       toast("저장했어요");
       break;
     }
+    case "resetview":
+      if (o) { o.imgView = null; render(); }
+      break;
     case "togglebg":
       if (!o) break;
       if (o.bgRemoved) {
-        o.img = o.origImg; o.bgRemoved = false; render();
+        o.img = o.origImg; o.bgRemoved = false; o.imgView = null; render();
       } else {
         s.busy = "배경 지우는 중… 정확 모드라 처음엔 오래 걸려요"; render();
         fetch(o.hiImg || o.origImg).then(function (r) { return r.blob(); })
           .then(aiRemoveBg)
           .then(function (cut) {
-            o.img = cut; o.bgRemoved = true; s.busy = ""; render();
+            o.img = cut; o.bgRemoved = true; o.imgView = null; s.busy = ""; render();
           }).catch(function (err) {
             console.error(err);
             s.busy = ""; render(); toast("배경을 못 지워서 원본 사진을 넣었어요");
