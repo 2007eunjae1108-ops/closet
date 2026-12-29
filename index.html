@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1801">
+<meta name="app-version" content="2026-12-29-1802">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -435,8 +435,8 @@
   /* 체크 기록 셀: 사진이 3:4로 꽉 차게 (코디 셀의 contain을 덮는다) */
   .set-pic.check-pic>img{object-fit:cover}
   /* 체크 기록 카드: 날짜 대신 고른 옷·없는 옷 개수를 사진 아래 두 줄로.
-     붉은 박스는 '없는 옷' 줄만, '고른 옷' 줄은 무채색이다.
-     '고른 옷'·'없는 옷' 글씨는 크게, 숫자와 '벌'만 그보다 작게, 각 줄 정중앙 */
+     연한 붉은 박스는 '없는 옷' 줄만, '고른 옷' 줄은 무채색이다.
+     숫자와 '벌'도 나머지 글씨와 같은 크기·굵기로, 각 줄 정중앙 */
   .check-counts{
     margin-top:8px;display:flex;flex-direction:column;gap:6px;
     white-space:nowrap;letter-spacing:-.02em;
@@ -447,8 +447,8 @@
     font-size:15.5px;font-weight:700;line-height:1.3;
   }
   .check-counts .picked-line{background:var(--soft);color:var(--ink2)}
-  .check-counts .missing-line{background:#c2504a;color:#fff}
-  .check-counts small{font-size:12.5px;font-weight:600}
+  .check-counts .missing-line{background:#f2cfcc;color:#9c3d38}
+  .check-counts small{font-size:inherit;font-weight:inherit}
   .back + .check-photo{margin-top:8px}
   .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
   .detail-head b{font-size:16px;margin-right:auto}
