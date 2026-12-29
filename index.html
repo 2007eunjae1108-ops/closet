@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1645">
+<meta name="app-version" content="2026-12-29-1701">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -268,15 +268,69 @@
   }
   .check-photo{border-radius:18px;overflow:hidden;background:var(--soft)}
   .check-photo img{width:100%;max-height:62vh;object-fit:contain;display:block}
-  .picked-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
-  .picked-row{
-    display:flex;align-items:center;gap:12px;background:var(--surface);
-    border:1px solid var(--line);border-radius:14px;padding:9px 12px 9px 9px;
+  /* 체크 보드: 왼쪽 코디 사진, 오른쪽에 상의·하의·아우터·신발·기타 자리.
+     자리를 누르면 아래 시트에서 그 분류 옷을 고르거나 없음으로 표시한다 */
+  .check-board{
+    display:grid;grid-template-columns:minmax(0,1.15fr) minmax(150px,1fr);
+    gap:10px;align-items:stretch;margin-top:10px;
   }
-  .picked-row img{width:44px;height:52px;object-fit:contain;background:var(--soft);border-radius:9px;padding:3px;flex:none}
-  .picked-row .pname{flex:1;min-width:0}
-  .picked-row .pname b{display:block;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .picked-row .pname span{font-size:12px;color:var(--sub)}
+  .check-board .check-photo{min-height:0}
+  .check-board .check-photo img{height:100%;max-height:none;object-fit:contain}
+  .check-slots{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .check-slot{
+    flex:1;display:flex;align-items:center;gap:9px;width:100%;min-width:0;
+    text-align:left;background:var(--surface);border:1px solid var(--line);
+    border-radius:16px;padding:8px 9px;min-height:64px;
+  }
+  .check-slot.empty{border-style:dashed;border-color:#d4d4d4;background:#fcfcfc}
+  .check-slot.missing{border-color:#bdbdbd;background:#f7f7f7}
+  .slot-pic{
+    position:relative;width:42px;height:50px;flex:none;border-radius:11px;
+    background:var(--soft);display:flex;align-items:center;justify-content:center;
+    color:#d2d2d2;overflow:hidden;
+  }
+  .slot-pic>img{width:100%;height:100%;object-fit:contain;padding:3px;display:block}
+  .slot-pic svg{width:34px;height:34px;display:block}
+  .check-slot.missing .slot-pic>img{opacity:.45;filter:grayscale(1)}
+  .slot-plus{
+    position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;
+    background:#fff;border:1px solid var(--line);color:var(--sub);
+    display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;
+  }
+  .slot-count{
+    position:absolute;top:4px;right:4px;min-width:20px;height:20px;padding:0 5px;
+    border-radius:99px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .slot-text{flex:1;min-width:0}
+  .slot-text b{display:block;font-size:14.5px}
+  .slot-text span{
+    display:block;font-size:11.5px;color:var(--sub);margin-top:3px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .slot-state{
+    flex:none;font-size:11px;font-weight:700;border-radius:99px;
+    background:var(--soft);color:var(--sub);padding:5px 7px;
+  }
+  .check-slot.filled .slot-state{background:var(--ink);color:#fff}
+  .check-slot.missing .slot-state{
+    background:#fff;border:1.5px solid var(--ink);color:var(--ink);padding:3.5px 6px;
+  }
+  @media (max-width:370px){
+    .check-board{grid-template-columns:minmax(0,1.1fr) minmax(148px,1fr);gap:8px}
+    .check-slot{gap:7px;padding:7px;min-height:60px}
+    .slot-pic{width:38px;height:48px}
+    .slot-text b{font-size:13.5px}
+    .slot-state{padding:4px 5px}
+    .check-slot.missing .slot-state{padding:2.5px 4px}
+  }
+  /* 자리 시트: 없음/비우기 + 그 분류 옷 그리드 + 아래 고정 완료 */
+  .slot-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .slot-actions .toggle{justify-content:center;width:100%}
+  .sheet .row.slot-done{
+    position:sticky;bottom:-22px;margin:16px -22px -22px;
+    padding:12px 22px 22px;background:var(--surface);border-top:1px solid var(--line);
+  }
   .toggle{
     flex:none;display:inline-flex;align-items:center;gap:7px;border-radius:99px;
     background:var(--soft);color:var(--sub);font-size:13px;font-weight:600;padding:9px 13px;min-height:40px;
@@ -573,6 +627,147 @@ var SLEEVES = ["민소매", "캡소매", "반소매", "7부 소매", "긴소매"
 var LENGTHS = ["크롭", "허리", "엉덩이", "미니", "무릎", "미디", "롱", "반바지", "긴바지"];
 var SEASONS = ["봄", "여름", "가을", "겨울", "간절기"];
 
+/* 체크 자리: 사진 옆에 뜨는 상의·하의·아우터·신발·기타 슬롯.
+   자리마다 {ids:[고른 옷], missingIds:[그중 없는 옷], missing:옷 없이 없음 표시}.
+   기존 checks의 ids·missing은 자리에서 파생해 같이 저장하므로 옛 데이터와 호환되고,
+   옷 없이 없음으로 표시한 자리는 missingSlots(분류 목록)로 남겨 개수를 센다. */
+var CHECK_SLOTS = ["상의", "하의", "아우터", "신발", "기타"];
+function emptySlot() { return { ids: [], missingIds: [], missing: false }; }
+function emptyCheckSlots() {
+  var o = {};
+  CHECK_SLOTS.forEach(function (c) { o[c] = emptySlot(); });
+  return o;
+}
+function normalizeSlot(v) {
+  var slot = emptySlot();
+  if (Array.isArray(v)) {
+    slot.ids = idList(v);
+  } else if (v && typeof v === "object") {
+    slot.ids = idList(v.ids || v.itemIds);
+    slot.missingIds = idList(v.missingIds).filter(function (id) {
+      return slot.ids.includes(id);
+    });
+    /* missing만 있고 missingIds가 없으면 고른 옷 전부가 없는 옷이라는 뜻 */
+    if (v.missing && slot.ids.length && !slot.missingIds.length) {
+      slot.missingIds = slot.ids.slice();
+    }
+    slot.missing = !!v.missing && !slot.ids.length;
+  }
+  return slot;
+}
+function checkSlotCats(x) {
+  var cats = CHECK_SLOTS.slice();
+  if (x && x.slots && typeof x.slots === "object") {
+    Object.keys(x.slots).forEach(function (c) {
+      if (!cats.includes(c)) cats.push(c);
+    });
+  }
+  return cats;
+}
+/* 자리 → ids·missing·missingSlots 파생 (저장 형식을 옛것과 맞춘다) */
+function syncCheckDerived(x) {
+  var ids = [], missing = [], missingSlots = [];
+  checkSlotCats(x).forEach(function (c) {
+    var slot = x.slots[c];
+    if (!slot) return;
+    slot.ids.forEach(function (id) { if (!ids.includes(id)) ids.push(id); });
+    slot.missingIds.forEach(function (id) {
+      if (slot.ids.includes(id) && !missing.includes(id)) missing.push(id);
+    });
+    if (slot.missing && !slot.ids.length) missingSlots.push(c);
+  });
+  x.ids = ids;
+  x.missing = missing;
+  x.missingSlots = missingSlots;
+  return x;
+}
+/* 저장된 체크를 자리 모양으로 맞춘다. slots가 없으면 옛 ids·missing·missingSlots에서 만든다 */
+function buildCheckSlots(x, items) {
+  var slots = emptyCheckSlots();
+  if (x.slots && typeof x.slots === "object" && !Array.isArray(x.slots)) {
+    Object.keys(x.slots).forEach(function (c) { slots[c] = normalizeSlot(x.slots[c]); });
+  } else {
+    var byId = {};
+    (items || []).forEach(function (i) { byId[i.id] = i; });
+    var missing = idList(x.missing);
+    idList(x.ids).forEach(function (id) {
+      var item = byId[id];
+      var cat = item && item.cat ? item.cat : "기타";
+      if (!slots[cat]) slots[cat] = emptySlot();
+      if (!slots[cat].ids.includes(id)) slots[cat].ids.push(id);
+      if (missing.includes(id) && !slots[cat].missingIds.includes(id)) {
+        slots[cat].missingIds.push(id);
+      }
+    });
+    idList(x.missingSlots).forEach(function (c) {
+      if (!slots[c]) slots[c] = emptySlot();
+      if (!slots[c].ids.length) slots[c].missing = true;
+    });
+  }
+  x.slots = slots;
+  return syncCheckDerived(x);
+}
+function ensureCheckSlots(x) {
+  if (!x) return x;
+  if (!x.slots || typeof x.slots !== "object" || Array.isArray(x.slots)) {
+    return buildCheckSlots(x, db.items);
+  }
+  CHECK_SLOTS.forEach(function (c) {
+    if (!x.slots[c]) x.slots[c] = emptySlot();
+  });
+  return syncCheckDerived(x);
+}
+function cloneCheckSlots(x) {
+  ensureCheckSlots(x);
+  return JSON.parse(JSON.stringify(x.slots));
+}
+function slotIsMissing(slot) {
+  return !!(slot && (slot.missing || slot.missingIds.length));
+}
+/* 없는 옷 개수: 없는 옷으로 표시한 옷 + 옷 없이 없음 표시한 자리 */
+function checkMissingCount(x) {
+  if (!x) return 0;
+  ensureCheckSlots(x);
+  return x.missing.length + x.missingSlots.length;
+}
+function checkFilledCount(x) {
+  if (!x) return 0;
+  ensureCheckSlots(x);
+  return checkSlotCats(x).filter(function (c) {
+    var slot = x.slots[c];
+    return slot && (slot.ids.length || slot.missing);
+  }).length;
+}
+function newCheckDraft(img) {
+  var c = { img: img, ids: [], missing: [], missingSlots: [], slots: emptyCheckSlots() };
+  return c;
+}
+/* 자리 편집 동작: 내 옷 넣기/빼기, 없음 표시, 비우기 */
+function toggleSlotItem(slot, id) {
+  if (slot.ids.includes(id)) {
+    slot.ids = slot.ids.filter(function (x) { return x !== id; });
+    slot.missingIds = slot.missingIds.filter(function (x) { return x !== id; });
+  } else {
+    slot.ids.push(id);
+    slot.missing = false; /* 내 옷을 넣었으니 옷 없는 없음 표시는 해제 */
+  }
+}
+function toggleSlotMissing(slot) {
+  if (slot.ids.length) {
+    /* 고른 옷이 있으면 그 옷들을 없는 옷으로 표시/해제 */
+    slot.missingIds =
+      slot.missingIds.length === slot.ids.length ? [] : slot.ids.slice();
+    slot.missing = false;
+  } else {
+    slot.missing = !slot.missing;
+  }
+}
+function clearSlot(slot) {
+  slot.ids = [];
+  slot.missingIds = [];
+  slot.missing = false;
+}
+
 
 /* ---------- 상태 ---------- */
 /* 로컬이든 서버든, 저장된 데이터를 같은 모양으로 맞춘다 */
@@ -604,9 +799,10 @@ function normalizeDb(saved) {
     .map(function (x) {
       x.ids = idList(x.ids || x.itemIds);
       x.missing = idList(x.missing || x.missingIds);
+      x.missingSlots = idList(x.missingSlots);
       if (!x.date && x.created) x.date = dateLabel(x.created);
       delete x.itemIds; delete x.missingIds;
-      return x;
+      return buildCheckSlots(x, out.items);
     });
   return out;
 }
@@ -717,12 +913,13 @@ function save() {
 var s = {
   page: "closet", cat: "전체", sub: "",
   draft: null, picked: [], busy: "",
-  check: null,            /* {img, ids:[], missing:[], cat:"전체"} */
+  check: null,            /* 새 체크 {img, ids, missing, missingSlots, slots, editIdx?} */
   editor: null,           /* 코디 에디터 {tool, cat, sub, layers:[], selected, zTop, photos:[]} */
   fileMode: "item",       /* item | check | codi-photo */
   pinDraft: "",           /* 체크 화면 핀·보드 링크 입력칸 */
   pin: null,              /* 핀·보드 가져오기 {status, url, kind, img, title, imgs, selected, done, total} */
   checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
+  checkPhotoIdx: null,    /* 상세에서 사진만 바꾸는 기록의 인덱스 */
   modal: null             /* {kind, id} */
 };
 
@@ -750,16 +947,34 @@ function chip(k, v, cur, n) {
 function detailMeta(i) {
   return [i.color, i.neckline, i.sleeve, i.length].filter(Boolean).join(" · ");
 }
-/* mode: open(상세 열기) | pick(코디 고르기) | checkpick(체크 고르기) | view(표시만) */
+/* 지금 자리 시트로 편집 중인 체크 (상세 기록 또는 새 체크) */
+function activeCheck() {
+  if (s.checkDetail != null && db.checks[s.checkDetail]) return db.checks[s.checkDetail];
+  return s.check;
+}
+function activeSlot() {
+  var x = activeCheck();
+  if (!x || !s.modal || s.modal.kind !== "checkslot") return null;
+  ensureCheckSlots(x);
+  return x.slots[s.modal.cat] || null;
+}
+function commitCheckEdit(x) {
+  ensureCheckSlots(x);
+  if (s.checkDetail != null && db.checks[s.checkDetail] === x) save();
+}
+/* mode: open(상세 열기) | pick(코디 고르기) | slotpick(체크 자리 고르기) | view(표시만) */
 function tile(i, mode, missingIds) {
   mode = mode || "open";
+  var slot = mode === "slotpick" ? activeSlot() : null;
   var picked = (mode === "pick" && s.picked.includes(i.id)) ||
-               (mode === "checkpick" && s.check && s.check.ids.includes(i.id));
-  var missing = (missingIds || []).includes(i.id);
+               !!(slot && slot.ids.includes(i.id));
+  var missing = (missingIds || []).includes(i.id) ||
+                !!(slot && slot.missingIds.includes(i.id));
   var badge = "";
   if (missing) badge = '<span class="badge">✓ 없음</span>';
   else if (picked) badge = '<span class="badge">✓</span>';
   var attr = mode === "view" ? 'data-open="' + i.id + '"' : 'data-' + mode + '="' + i.id + '"';
+  if (mode === "slotpick" || mode === "pick") attr += ' aria-pressed="' + picked + '"';
   return '<button class="tile' + (picked ? " picked" : "") + (missing ? " missing" : "") + '" ' + attr + '>' +
     '<div class="pic"><img src="' + i.img + '" alt="">' + badge + "</div>" +
     '<div class="name">' + esc(i.brand || i.name || i.sub || i.cat) + "</div>" +
@@ -767,6 +982,68 @@ function tile(i, mode, missingIds) {
     "</button>";
 }
 function head(t, extra) { return "<header><h1>" + t + "</h1>" + (extra || "") + "</header>"; }
+/* 빈 자리의 옷 실루엣 (에이클로젯 코디 화면처럼 연회색 모양 + 플러스) */
+function slotIcon(cat) {
+  var paths = {
+    "상의": "M35 16 L19 25 L11 42 L24 48 L24 84 L76 84 L76 48 L89 42 L81 25 L65 16 Q50 29 35 16 Z",
+    "하의": "M31 13 L69 13 L75 87 L56 87 L50 41 L44 87 L25 87 Z",
+    "아우터": "M38 12 L23 21 L17 88 L42 88 L42 36 L50 50 L58 36 L58 88 L83 88 L77 21 L62 12 Q50 23 38 12 Z",
+    "신발": "M10 70 L10 53 Q27 53 39 42 Q51 55 69 59 Q90 63 90 73 L90 79 L10 79 Z",
+    "기타": "M27 36 L73 36 L79 86 L21 86 Z"
+  };
+  var extra = cat === "기타"
+    ? '<path d="M38 36 Q38 18 50 18 Q62 18 62 36" fill="none" stroke="currentColor" stroke-width="6"/>'
+    : "";
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="' +
+    (paths[cat] || paths["기타"]) + '"/>' + extra + "</svg>";
+}
+function checkSlotHTML(x, cat) {
+  var slot = x.slots[cat] || emptySlot();
+  var items = slot.ids.map(find).filter(Boolean);
+  var missing = slotIsMissing(slot);
+  var filled = slot.ids.length > 0;
+  var pic, text, state;
+  if (items.length) {
+    pic = '<img src="' + items[0].img + '" alt="">' +
+      (slot.ids.length > 1 ? '<span class="slot-count">+' + (slot.ids.length - 1) + "</span>" : "");
+    text = esc(items[0].name || items[0].sub || items[0].cat) +
+      (slot.ids.length > 1 ? " 외 " + (slot.ids.length - 1) + "벌" : "");
+  } else if (filled) {
+    pic = slotIcon(cat);
+    text = "옷 정보 없음";
+  } else if (missing) {
+    pic = slotIcon(cat);
+    text = "없는 옷";
+  } else {
+    pic = slotIcon(cat) + '<span class="slot-plus" aria-hidden="true">+</span>';
+    text = "눌러서 고르기";
+  }
+  state = missing ? "없음" : (filled ? "✓" : "");
+  var label = cat + " 자리, " + (missing ? "없음으로 표시됨" : (filled ? text : "비어 있음")) +
+    ", 눌러서 고르기";
+  return '<button class="check-slot' + (filled ? " filled" : "") +
+    (missing ? " missing" : "") + (!filled && !missing ? " empty" : "") +
+    '" data-act="openslot" data-id="' + esc(cat) + '" aria-label="' + esc(label) + '">' +
+    '<span class="slot-pic">' + pic + "</span>" +
+    '<span class="slot-text"><b>' + esc(cat) + "</b><span>" + text + "</span></span>" +
+    (state ? '<span class="slot-state" aria-hidden="true">' + state + "</span>" : "") +
+    "</button>";
+}
+/* 사진 왼쪽, 자리 오른쪽 보드 (상세·새 체크 공용) */
+function checkBoardHTML(x, alt) {
+  ensureCheckSlots(x);
+  return '<div class="check-board">' +
+    '<div class="check-photo"><img src="' + esc(x.img) + '" alt="' + esc(alt) + '"></div>' +
+    '<div class="check-slots">' +
+    checkSlotCats(x).map(function (c) { return checkSlotHTML(x, c); }).join("") +
+    "</div></div>";
+}
+function checkSummaryText(x) {
+  var miss = checkMissingCount(x);
+  if (miss) return "없는 옷 " + miss + "벌";
+  if (x.ids.length) return x.ids.length + "벌 골랐어요";
+  return "아직 안 골랐어요";
+}
 function plusBtn(act, label) {
   return '<button class="plus" data-act="' + act + '" aria-label="' + label + '">' +
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';
@@ -1007,22 +1284,19 @@ var pages = {
   },
 
   check: function () {
-    /* 기록 상세: 사진 크게 + 고른 옷 + 삭제 (예전 카드와 같은 내용) */
+    /* 기록 상세: 사진 옆 자리 보드. 자리를 누르면 아래 시트에서 바로 고치고 저장된다 */
     if (s.checkDetail != null && db.checks[s.checkDetail]) {
       var idx = s.checkDetail, x = db.checks[idx];
-      var items = x.ids.map(find).filter(Boolean);
+      ensureCheckSlots(x);
       var h = '<button class="back" data-act="closecheckdetail" aria-label="체크 목록으로 돌아가기">' +
         '<svg viewBox="0 0 10 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5L2 7.5l6.5 6"/></svg>' +
         "<span>체크</span></button>";
-      h += '<div class="check-photo"><img src="' + esc(x.img) + '" alt="체크한 코디 사진"></div>';
+      h += '<p class="hint" style="margin-top:2px">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시해요. 고른 내용은 바로 저장돼요.</p>';
+      h += checkBoardHTML(x, "체크한 코디 사진");
       h += '<div class="detail-head"><b>' + esc(x.date) + " 체크</b>" +
-        "<span>" + items.length + "벌 중 없는 옷 " + x.missing.length + "벌</span>" +
+        "<span>" + checkSummaryText(x) + "</span>" +
         '<button class="del" data-act="delcheck" data-id="' + idx + '">삭제</button></div>';
-      h += '<button class="big ghost" data-act="pickcheckclothes">' +
-        (items.length ? "고른 옷 바꾸기" : "내 옷으로 고르기") + "</button>";
-      h += items.length
-        ? '<div class="grid">' + items.map(function (i) { return tile(i, "view", x.missing); }).join("") + "</div>"
-        : '<p class="hint">아직 고른 옷이 없어요. 위 버튼으로 사진 속 코디에 해당하는 옷을 골라보세요.</p>';
+      h += '<div class="row"><button data-act="changecheckphoto">사진 바꾸기</button></div>';
       return h;
     }
 
@@ -1030,7 +1304,8 @@ var pages = {
     if (!s.check) {
       h += '<button class="upload" data-act="addcheck">' +
         '<span class="up-plus">+</span><strong>코디 사진 올리기</strong>' +
-        "사진을 올려두고, 아래에서 내 옷으로 코디를 고른 뒤<br>없는 옷만 체크 표시해서 세트로 저장해요</button>";
+        "사진을 올리면 옆에 상의·하의·아우터·신발·기타 자리가 떠요.<br>" +
+        "자리마다 내 옷을 고르거나 없음으로 표시해요</button>";
       h += "<h2>핀터레스트 링크로 추가</h2>" +
         '<div class="pin-add">' +
         '<input type="text" id="pinInput" placeholder="핀 또는 보드 링크 붙여넣기" inputmode="url" ' +
@@ -1040,45 +1315,28 @@ var pages = {
         "아이폰 단축어에서 이 주소 뒤에 ?pin=링크 를 붙여 열어도 같은 화면이 떠요.</p>";
     } else {
       var c = s.check;
-      h += '<div class="check-photo"><img src="' + esc(c.img) + '" alt="올린 코디 사진"></div>';
+      ensureCheckSlots(c);
+      h += checkBoardHTML(c, "올린 코디 사진");
       h += '<div class="row"><button data-act="addcheck">사진 바꾸기</button>' +
         '<button data-act="cancelcheck">취소</button></div>';
-      h += "<h2>내 옷으로 고르기</h2>" +
-        '<p class="hint">사진 속 코디에 해당하는 옷을 눌러서 고르세요.</p>';
-      h += '<div class="chips" style="margin-top:12px">' +
-        ["전체"].concat(Object.keys(db.subs)).map(function (v) { return chip("checkcat", v, c.cat); }).join("") +
-        "</div>";
-      var list = db.items.filter(function (i) { return c.cat === "전체" || i.cat === c.cat; });
-      h += '<div class="grid">' +
-        (list.length
-          ? list.map(function (i) { return tile(i, "checkpick", c.missing); }).join("")
-          : '<div class="empty">옷장에 옷을 먼저 넣어주세요</div>') +
-        "</div>";
-
-      if (c.ids.length) {
-        h += "<h2>고른 옷 " + c.ids.length + "벌</h2>" +
-          '<p class="hint">이 중 실제로 없는 옷은 체크 표시로 구분해 주세요.</p>' +
-          '<div class="picked-list">' +
-          c.ids.map(find).filter(Boolean).map(function (i) {
-            var miss = c.missing.includes(i.id);
-            return '<div class="picked-row"><img src="' + i.img + '" alt="">' +
-              '<div class="pname"><b>' + esc(i.name || i.sub || i.cat) + "</b>" +
-              "<span>" + esc(detailMeta(i) || i.cat) + "</span></div>" +
-              '<button class="toggle' + (miss ? " on" : "") + '" data-act="togglemissing" data-id="' + i.id + '" aria-pressed="' + miss + '">' +
-              '<span class="box">' + (miss ? "✓" : "") + "</span>없는 옷</button></div>";
-          }).join("") + "</div>";
-      }
-      h += '<button class="big" data-act="savecheck">체크 세트로 저장</button>';
+      h += '<p class="hint">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시해 주세요.</p>';
+      h += '<div class="detail-head"><b>채운 자리 ' + checkFilledCount(c) + "/" +
+        checkSlotCats(c).length + "</b><span>" + checkSummaryText(c) + "</span></div>";
+      h += '<button class="big" data-act="savecheck">' +
+        (c.editIdx != null ? "수정 저장" : "체크 세트로 저장") + "</button>";
     }
 
-    /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게 */
+    /* 체크 기록: 코디 목록처럼 한 줄에 3개, 사진은 3:4로 꽉 차게.
+       없는 옷 개수는 옷 없이 없음 표시한 자리까지 센다 */
     if (db.checks.length) {
       h += "<h2>체크 기록</h2>" + '<div class="set-grid">' + db.checks.map(function (x, idx) {
+        var miss = checkMissingCount(x);
         return '<div class="set-cell">' +
           '<button class="set-open" data-act="opencheck" data-id="' + idx + '" aria-label="' + esc(x.date) + ' 체크 상세 보기">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
           '<div class="set-name">' + esc(x.date) + "</div>" +
-          '<div class="set-meta">' + (x.ids.length ? "없는 옷 " + x.missing.length + "벌" : "고른 옷 없음") + "</div>" +
+          '<div class="set-meta">' + (miss ? "없는 옷 " + miss + "벌"
+            : (x.ids.length ? "고른 옷 " + x.ids.length + "벌" : "고른 옷 없음")) + "</div>" +
           "</button></div>";
       }).join("") + "</div>";
     }
@@ -1437,12 +1695,52 @@ function renderModal() {
         '<button class="confirm" data-act="pinadd"' + (saving ? " disabled" : "") + ">" +
         (saving ? "넣는 중…" : "체크에 넣기") + "</button></div>";
     }
+  } else if (m.kind === "checkslot") {
+    /* 자리 시트: 그 분류 내 옷 목록 + 없음/비우기. 고르면 자리에 바로 들어간다 */
+    var cx = activeCheck();
+    var cslot = activeSlot();
+    if (!cx || !cslot) {
+      body = "<h2>자리를 열 수 없어요</h2>" +
+        '<div class="row"><button data-act="modalcancel">닫기</button></div>';
+    } else {
+      var catItems = db.items.filter(function (i) { return i.cat === m.cat; });
+      var subList = (db.subs[m.cat] || []).filter(function (v) {
+        return catItems.some(function (i) { return i.sub === v; });
+      });
+      var shown = m.sub
+        ? catItems.filter(function (i) { return i.sub === m.sub; }) : catItems;
+      var missOn = slotIsMissing(cslot);
+      var slotEmpty = !cslot.ids.length && !cslot.missing;
+      body = "<h2>" + esc(m.cat) + " 자리</h2>" +
+        "<p>내 옷이 있으면 눌러서 넣고, 없으면 없음으로 표시해요. 여러 벌도 넣을 수 있어요.</p>" +
+        '<div class="slot-actions">' +
+        '<button class="toggle' + (missOn ? " on" : "") + '" data-act="slotmissing" aria-pressed="' + missOn + '">' +
+        '<span class="box">' + (missOn ? "✓" : "") + "</span>없음</button>" +
+        '<button class="toggle" data-act="slotclear"' + (slotEmpty ? " disabled" : "") + ">비우기</button></div>";
+      if (subList.length > 1) {
+        body += '<div class="chips scroll" style="margin-top:14px">' +
+          subList.map(function (v) { return chip("slotsub", v, m.sub || ""); }).join("") + "</div>";
+      }
+      body += '<div class="grid">' +
+        (shown.length
+          ? shown.map(function (i) { return tile(i, "slotpick"); }).join("")
+          : '<div class="empty">옷장에 ' + esc(m.cat) + " 옷이 없어요.<br>없음으로 표시할 수 있어요.</div>") +
+        "</div>" +
+        '<div class="row slot-done"><button class="confirm" data-act="modalcancel">완료</button></div>';
+    }
   } else if (m.kind === "discardcodi") {
     body = "<h2>만들던 코디를 버릴까요?</h2><p>캔버스에 올린 배치가 저장되지 않아요.</p>" +
       '<div class="row"><button data-act="modalcancel">계속 만들기</button>' +
       '<button class="confirm" data-act="modalconfirm">버리기</button></div>';
   }
-  $("#modal").innerHTML = '<div class="overlay" data-act="overlay"><div class="sheet">' + body + "</div></div>";
+  var prevSheet = $("#modal .sheet");
+  var prevScroll = prevSheet && prevSheet.dataset.kind === m.kind ? prevSheet.scrollTop : 0;
+  $("#modal").innerHTML = '<div class="overlay" data-act="overlay"><div class="sheet" data-kind="' +
+    esc(m.kind) + '">' + body + "</div></div>";
+  if (prevScroll) {
+    var sheetEl = $("#modal .sheet");
+    if (sheetEl) sheetEl.scrollTop = prevScroll;
+  }
   var inp = $("#modalInput");
   if (inp) inp.focus();
 }
@@ -1562,12 +1860,25 @@ $("#file").addEventListener("change", function (e) {
   }
   if (s.fileMode === "check") {
     shrink(f, 900).then(function (img) {
-      if (!s.check) s.check = { img: img, ids: [], missing: [], cat: "전체" };
-      else s.check.img = img;
+      if (s.checkPhotoIdx != null && db.checks[s.checkPhotoIdx]) {
+        /* 상세에서 사진만 교체: 자리는 그대로 두고 바로 저장 */
+        db.checks[s.checkPhotoIdx].img = img;
+        s.checkDetail = s.checkPhotoIdx;
+        s.checkPhotoIdx = null;
+        save();
+        toast("사진을 바꿨어요");
+      } else if (!s.check) {
+        s.check = newCheckDraft(img);
+      } else {
+        s.check.img = img;
+      }
       s.page = "check";
       render();
       window.scrollTo(0, 0);
-    }).catch(function () { toast("이 사진은 열 수 없어요. JPG나 PNG로 올려주세요"); });
+    }).catch(function () {
+      s.checkPhotoIdx = null;
+      toast("이 사진은 열 수 없어요. JPG나 PNG로 올려주세요");
+    });
     return;
   }
   var o = s.draft = {
@@ -1670,8 +1981,13 @@ function confirmModal() {
       return x.ids.length || (x.layout || []).some(function (l) { return l.img; });
     });
     db.checks.forEach(function (x) {
-      x.ids = x.ids.filter(function (i) { return i !== id; });
-      x.missing = x.missing.filter(function (i) { return i !== id; });
+      ensureCheckSlots(x);
+      checkSlotCats(x).forEach(function (c) {
+        var slot = x.slots[c];
+        slot.ids = slot.ids.filter(function (i) { return i !== id; });
+        slot.missingIds = slot.missingIds.filter(function (i) { return i !== id; });
+      });
+      syncCheckDerived(x);
     });
     save();
     s.page = "closet";
@@ -1721,7 +2037,7 @@ document.addEventListener("click", function (e) {
     return;
   }
   if (d.go) {
-    s.page = d.go; s.busy = ""; s.checkDetail = null;
+    s.page = d.go; s.busy = ""; s.checkDetail = null; s.checkPhotoIdx = null;
     render(); window.scrollTo(0, 0);
     return;
   }
@@ -1743,15 +2059,13 @@ document.addEventListener("click", function (e) {
     render();
     return;
   }
-  if (d.checkpick && s.check) {
-    var cid = d.checkpick;
-    if (s.check.ids.includes(cid)) {
-      s.check.ids = s.check.ids.filter(function (x) { return x !== cid; });
-      s.check.missing = s.check.missing.filter(function (x) { return x !== cid; });
-    } else {
-      s.check.ids.push(cid);
+  if (d.slotpick) {
+    var slotX = activeCheck(), slot = activeSlot();
+    if (slotX && slot) {
+      toggleSlotItem(slot, d.slotpick);
+      commitCheckEdit(slotX);
+      render();
     }
-    render();
     return;
   }
   if (d.k) {
@@ -1759,7 +2073,8 @@ document.addEventListener("click", function (e) {
     else if (d.k === "sub") s.sub = s.sub === d.v ? "" : d.v;
     else if (d.k === "ecat" && s.editor) { s.editor.cat = d.v; s.editor.sub = ""; }
     else if (d.k === "esub" && s.editor) s.editor.sub = s.editor.sub === d.v ? "" : d.v;
-    else if (d.k === "checkcat" && s.check) s.check.cat = d.v;
+    else if (d.k === "slotsub" && s.modal && s.modal.kind === "checkslot")
+      s.modal.sub = s.modal.sub === d.v ? "" : d.v;
     else if (o && d.k === "fcat") { o.cat = d.v; o.sub = ""; }
     else if (o && d.k === "fsub") o.sub = o.sub === d.v ? "" : d.v;
     else if (o && d.k === "fcolor") o.color = o.color === d.v ? "" : d.v;
@@ -1817,38 +2132,71 @@ document.addEventListener("click", function (e) {
     case "cancelcheck": {
       var backTo = (s.check && s.check.editIdx != null) ? s.check.editIdx : null;
       s.check = null;
+      s.modal = null;
       if (backTo != null && db.checks[backTo]) s.checkDetail = backTo;
       render(); window.scrollTo(0, 0);
       break;
     }
-    case "togglemissing": {
-      var mid = d.id;
-      s.check.missing = s.check.missing.includes(mid)
-        ? s.check.missing.filter(function (x) { return x !== mid; })
-        : s.check.missing.concat(mid);
-      render();
+    case "openslot":
+      if (activeCheck()) {
+        s.modal = { kind: "checkslot", cat: d.id, sub: "" };
+        render();
+      }
+      break;
+    case "slotmissing": {
+      var missX = activeCheck(), missSlot = activeSlot();
+      if (missX && missSlot) {
+        toggleSlotMissing(missSlot);
+        commitCheckEdit(missX);
+        render();
+      }
       break;
     }
+    case "slotclear": {
+      var clearX = activeCheck(), slotToClear = activeSlot();
+      if (clearX && slotToClear) {
+        clearSlot(slotToClear);
+        commitCheckEdit(clearX);
+        render();
+      }
+      break;
+    }
+    case "changecheckphoto":
+      if (s.checkDetail != null && db.checks[s.checkDetail]) {
+        s.checkPhotoIdx = s.checkDetail;
+        s.fileMode = "check";
+        $("#file").removeAttribute("multiple");
+        $("#file").click();
+      }
+      break;
     case "savecheck": {
-      if (!s.check || !s.check.ids.length) { toast("옷을 1벌 이상 골라주세요"); break; }
+      if (!s.check || !checkFilledCount(s.check)) {
+        toast("자리를 눌러 옷을 고르거나 없음으로 표시해 주세요");
+        break;
+      }
+      ensureCheckSlots(s.check);
       var editIdx = s.check.editIdx;
       if (editIdx != null && db.checks[editIdx]) {
-        /* 기록 상세에서 고른 옷을 바꾼 경우: 날짜·사진은 두고 옷만 바꾼다 */
+        /* 기록 상세에서 고른 옷을 바꾼 경우: 날짜는 두고 사진·자리만 바꾼다 */
         db.checks[editIdx].img = s.check.img;
-        db.checks[editIdx].ids = s.check.ids.slice();
-        db.checks[editIdx].missing = s.check.missing.slice();
+        db.checks[editIdx].slots = cloneCheckSlots(s.check);
+        syncCheckDerived(db.checks[editIdx]);
         save();
         s.check = null;
+        s.modal = null;
         s.checkDetail = editIdx;
         render(); window.scrollTo(0, 0);
         toast("체크를 수정했어요");
       } else {
-        db.checks.unshift({
+        var rec = {
           id: Date.now(), date: today(), img: s.check.img,
-          ids: s.check.ids.slice(), missing: s.check.missing.slice()
-        });
+          slots: cloneCheckSlots(s.check)
+        };
+        syncCheckDerived(rec);
+        db.checks.unshift(rec);
         save();
         s.check = null;
+        s.modal = null;
         render(); window.scrollTo(0, 0);
         toast("체크 세트로 저장했어요");
       }
@@ -2042,15 +2390,17 @@ document.addEventListener("click", function (e) {
       break;
     case "closecheckdetail":
       s.checkDetail = null;
+      s.checkPhotoIdx = null;
+      s.modal = null;
       render(); window.scrollTo(0, 0);
       break;
     case "pickcheckclothes": {
       var rec = (s.checkDetail != null) ? db.checks[s.checkDetail] : null;
       if (!rec) break;
-      s.check = {
-        img: rec.img, ids: rec.ids.slice(), missing: rec.missing.slice(),
-        cat: "전체", editIdx: s.checkDetail
-      };
+      s.check = newCheckDraft(rec.img);
+      s.check.slots = cloneCheckSlots(rec);
+      syncCheckDerived(s.check);
+      s.check.editIdx = s.checkDetail;
       s.checkDetail = null;
       render(); window.scrollTo(0, 0);
       break;
@@ -2410,7 +2760,7 @@ function confirmBoardImport() {
     if (s.pin !== pin) return;
     var base = Date.now(), date = today();
     var records = imgs.map(function (img, i) {
-      return { id: base + i, date: date, img: img, ids: [], missing: [] };
+      return { id: base + i, date: date, img: img, ids: [], missing: [], missingSlots: [], slots: emptyCheckSlots() };
     });
     db.checks = records.concat(db.checks);
     save();
@@ -2428,7 +2778,7 @@ function confirmPinImport() {
   render();
   imageToDataUrl(pin.img).then(function (img) {
     if (s.pin !== pin) return;
-    db.checks.unshift({ id: Date.now(), date: today(), img: img, ids: [], missing: [] });
+    db.checks.unshift({ id: Date.now(), date: today(), img: img, ids: [], missing: [], missingSlots: [], slots: emptyCheckSlots() });
     save();
     s.pin = null; s.modal = null; s.pinDraft = "";
     s.check = null; s.checkDetail = null;
