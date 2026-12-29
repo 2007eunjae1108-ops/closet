@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1811">
+<meta name="app-version" content="2026-12-29-1817">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -472,6 +472,40 @@
   .check-counts .picked-line{background:var(--soft);color:var(--ink2)}
   .check-counts .missing-line{background:#f2cfcc;color:#9c3d38}
   .check-counts small{font-size:inherit;font-weight:inherit}
+  /* 체크 카드에 적어둔 필요한 옷 이름 (개수 줄 아래, 최대 두 줄) */
+  .check-needs{
+    margin-top:6px;font-size:12.5px;font-weight:600;color:#9c3d38;line-height:1.45;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  /* 체크 상단 알약 탭: 옷장 분류 알약과 같은 모양, 고른 쪽만 검정 */
+  .check-tabs{margin-bottom:16px}
+  /* 필요한 옷 순위 목록 */
+  .need-list{display:flex;flex-direction:column;gap:8px}
+  .need-row{
+    display:flex;align-items:center;gap:12px;background:var(--surface);
+    border:1px solid var(--line);border-radius:16px;padding:13px 14px;min-width:0;
+  }
+  .need-rank{
+    flex:none;width:28px;height:28px;border-radius:50%;background:var(--soft);
+    color:var(--ink2);font-size:13.5px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .need-row:first-child .need-rank{background:var(--ink);color:#fff}
+  .need-main{flex:1;min-width:0}
+  .need-main b{display:block;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .need-main span{display:block;font-size:12px;color:var(--sub);margin-top:2px}
+  .need-count{
+    flex:none;background:#f2cfcc;color:#9c3d38;border-radius:99px;
+    padding:6px 11px;font-size:13.5px;font-weight:700;white-space:nowrap;
+  }
+  .need-empty{
+    background:var(--surface);border:1px solid var(--line);border-radius:18px;
+    text-align:center;color:var(--sub);padding:44px 20px;line-height:1.7;font-size:14.5px;
+  }
+  /* 자리 시트에서 없음일 때 적는 필요한 옷 이름 */
+  .need-field{margin-top:12px}
+  .need-field label{display:block;font-size:13px;font-weight:700;color:var(--ink2);margin:0 2px 7px}
+  .slot-text span.need-name{color:#9c3d38;font-weight:700}
   .back + .check-photo{margin-top:8px}
   .detail-head{display:flex;align-items:center;gap:8px;margin-top:14px}
   .detail-head b{font-size:16px;margin-right:auto}
@@ -742,12 +776,12 @@ var SEASONS = ["봄", "여름", "가을", "겨울", "간절기"];
 
 /* 체크 자리: 사진 옆에 뜨는 상의·하의·아우터·신발·기타 슬롯.
    자리마다 {ids:[고른 옷], missingIds:[그중 없는 옷], missing:옷 없이 없음 표시,
-   hidden:자리 삭제 여부}. 삭제한 자리는 hidden으로 기록에 같이 저장돼 다시 열어도
+   need:없을 때 사용자가 적어둔 필요한 옷 이름(예: 검정 벨트), hidden:자리 삭제 여부}. 삭제한 자리는 hidden으로 기록에 같이 저장돼 다시 열어도
    숨은 채로 남고, 다시 추가하면 골라 뒀던 옷까지 그대로 돌아온다.
    기존 checks의 ids·missing은 자리에서 파생해 같이 저장하므로 옛 데이터와 호환되고,
    옷 없이 없음으로 표시한 자리는 missingSlots(분류 목록)로 남겨 개수를 센다. */
 var CHECK_SLOTS = ["상의", "하의", "아우터", "신발", "기타"];
-function emptySlot() { return { ids: [], missingIds: [], missing: false, hidden: false }; }
+function emptySlot() { return { ids: [], missingIds: [], missing: false, need: "", hidden: false }; }
 function emptyCheckSlots() {
   var o = {};
   CHECK_SLOTS.forEach(function (c) { o[c] = emptySlot(); });
@@ -767,6 +801,7 @@ function normalizeSlot(v) {
       slot.missingIds = slot.ids.slice();
     }
     slot.missing = !!v.missing && !slot.ids.length;
+    slot.need = typeof v.need === "string" ? v.need : "";
     slot.hidden = !!v.hidden;
   }
   return slot;
@@ -792,8 +827,12 @@ function hiddenCheckSlotCats(x) {
   });
 }
 /* 자리 → ids·missing·missingSlots 파생 (저장 형식을 옛것과 맞춘다) */
+function slotNeedName(slot) {
+  return slot && typeof slot.need === "string"
+    ? slot.need.trim().replace(/\s+/g, " ") : "";
+}
 function syncCheckDerived(x) {
-  var ids = [], missing = [], missingSlots = [];
+  var ids = [], missing = [], missingSlots = [], needs = [];
   visibleCheckSlotCats(x).forEach(function (c) {
     var slot = x.slots[c];
     if (!slot) return;
@@ -802,10 +841,14 @@ function syncCheckDerived(x) {
       if (slot.ids.includes(id) && !missing.includes(id)) missing.push(id);
     });
     if (slot.missing && !slot.ids.length) missingSlots.push(c);
+    /* 적어둔 필요한 옷 이름은 없음 표시가 켜진 자리만 파생 값에 남긴다 */
+    var needName = slotNeedName(slot);
+    if (needName && (slot.missing || slot.missingIds.length)) needs.push(needName);
   });
   x.ids = ids;
   x.missing = missing;
   x.missingSlots = missingSlots;
+  x.needs = needs;
   return x;
 }
 /* 저장된 체크를 자리 모양으로 맞춘다. slots가 없으면 옛 ids·missing·missingSlots에서 만든다 */
@@ -857,6 +900,46 @@ function checkMissingCount(x) {
   ensureCheckSlots(x);
   return x.missing.length + x.missingSlots.length;
 }
+/* 한 체크에서 이름까지 적어둔 필요한 옷 [{name, cat}] (보이는 자리만) */
+function checkNeedEntries(x) {
+  if (!x) return [];
+  ensureCheckSlots(x);
+  var out = [];
+  visibleCheckSlotCats(x).forEach(function (c) {
+    var slot = x.slots[c];
+    var name = slotNeedName(slot);
+    if (slot && name && slotIsMissing(slot)) out.push({ name: name, cat: c });
+  });
+  return out;
+}
+/* 모든 체크의 필요한 옷을 겹치는 횟수 순위대로 모은다.
+   이름 없이 없음으로만 표시한 개수는 따로 세어 알려준다 */
+function neededClothes() {
+  var byKey = {}, list = [], unnamed = 0;
+  db.checks.forEach(function (x) {
+    ensureCheckSlots(x);
+    visibleCheckSlotCats(x).forEach(function (c) {
+      var slot = x.slots[c];
+      if (!slot || !slotIsMissing(slot)) return;
+      var name = slotNeedName(slot);
+      if (!name) {
+        unnamed += slot.missingIds.length + (slot.missing ? 1 : 0);
+        return;
+      }
+      var key = name.toLowerCase();
+      if (!byKey[key]) {
+        byKey[key] = { name: name, count: 0, cats: [], order: list.length };
+        list.push(byKey[key]);
+      }
+      byKey[key].count += 1;
+      if (!byKey[key].cats.includes(c)) byKey[key].cats.push(c);
+    });
+  });
+  list.sort(function (a, b) {
+    return b.count - a.count || a.order - b.order;
+  });
+  return { list: list, unnamed: unnamed };
+}
 function checkFilledCount(x) {
   if (!x) return 0;
   ensureCheckSlots(x);
@@ -866,7 +949,7 @@ function checkFilledCount(x) {
   }).length;
 }
 function newCheckDraft(img) {
-  var c = { img: img, ids: [], missing: [], missingSlots: [], slots: emptyCheckSlots() };
+  var c = { img: img, ids: [], missing: [], missingSlots: [], needs: [], slots: emptyCheckSlots() };
   return c;
 }
 /* 자리 편집 동작: 내 옷 넣기/빼기, 없음 표시, 비우기 */
@@ -893,6 +976,7 @@ function clearSlot(slot) {
   slot.ids = [];
   slot.missingIds = [];
   slot.missing = false;
+  slot.need = "";
 }
 
 
@@ -1048,6 +1132,8 @@ var s = {
   fileMode: "item",       /* item | check | codi-photo */
   pinDraft: "",           /* 체크 화면 핀·보드 링크 입력칸 */
   pin: null,              /* 핀·보드 가져오기 {status, url, kind, img, title, imgs, selected, done, total} */
+  checkTab: "records",    /* 체크 상단 알약 탭: records(체크 기록) | needed(필요한 옷) */
+  focusNeed: false,       /* 없음으로 표시한 직후 필요한 옷 입력칸에 포커스 */
   checkDetail: null,      /* 체크 기록 상세로 연 기록의 인덱스 */
   checkPhotoIdx: null,    /* 상세에서 사진만 바꾸는 기록의 인덱스 */
   modal: null             /* {kind, id} */
@@ -1142,6 +1228,7 @@ function checkSlotHTML(x, cat) {
 function checkSlotCardHTML(cat, slot, itemId) {
   var item = itemId ? find(itemId) : null;
   var missing = itemId ? slot.missingIds.includes(itemId) : !!slot.missing;
+  var needName = missing ? slotNeedName(slot) : "";
   var filled = !!itemId;
   var pic, text, itemName = "";
   if (item) {
@@ -1151,20 +1238,21 @@ function checkSlotCardHTML(cat, slot, itemId) {
     var secondary = [item.brand, item.sub].filter(function (v) {
       return v && v !== itemName;
     })[0] || "";
-    text = missing ? "없는 옷" : secondary;
+    text = missing ? (needName || "없는 옷") : secondary;
   } else if (filled) {
     pic = slotIcon(cat);
-    text = missing ? "없는 옷" : "옷 정보 없음";
+    text = missing ? (needName || "없는 옷") : "옷 정보 없음";
   } else if (missing) {
     pic = slotIcon(cat);
-    text = "없는 옷";
+    text = needName || "없는 옷";
   } else {
     pic = slotIcon(cat) + '<span class="slot-plus" aria-hidden="true">' + plusIcon(11, 2.4) + "</span>";
     text = "눌러서 고르기";
   }
   var label = cat + " 자리, " +
-    (itemName ? itemName + (missing ? ", 없음으로 표시됨" : "")
-              : (missing ? "없음으로 표시됨" : (filled ? text : "비어 있음"))) +
+    (itemName ? itemName + (missing ? (needName ? ", 필요한 옷 " + needName : ", 없음으로 표시됨") : "")
+              : (missing ? (needName ? "필요한 옷 " + needName : "없음으로 표시됨")
+                         : (filled ? text : "비어 있음"))) +
     ", 눌러서 고르기";
   /* ×는 이 칸만 지운다: 옷이 든 칸은 그 옷만 빼고,
      빈 칸·없음 칸은 자리 자체를 숨긴다(아래에서 다시 추가 가능) */
@@ -1185,7 +1273,7 @@ function checkSlotCardHTML(cat, slot, itemId) {
       : "") +
     "</span>" +
     '<span class="slot-text"><b>' + esc(cat) + "</b>" +
-    (text ? "<span>" + esc(text) + "</span>" : "") + "</span>" +
+    (text ? "<span" + (needName ? ' class="need-name"' : "") + ">" + esc(text) + "</span>" : "") + "</span>" +
     "</button>" + del + "</div>";
 }
 /* 사진 왼쪽, 자리 오른쪽 보드 (상세·새 체크 공용).
@@ -1410,6 +1498,41 @@ function loadingPage(text) {
     '<p class="login-sub">' + text + "</p></div>";
 }
 
+/* 체크 상단 알약 탭: 옷장 분류 알약과 같은 모양으로 체크 기록 / 필요한 옷 */
+function checkTabsHTML() {
+  return '<div class="chips scroll check-tabs" role="tablist" aria-label="체크 보기">' +
+    '<button data-act="checktab" data-id="records" role="tab" aria-selected="' +
+    (s.checkTab !== "needed") + '" class="' + (s.checkTab !== "needed" ? "on" : "") +
+    '">체크 기록</button>' +
+    '<button data-act="checktab" data-id="needed" role="tab" aria-selected="' +
+    (s.checkTab === "needed") + '" class="' + (s.checkTab === "needed" ? "on" : "") +
+    '">필요한 옷</button></div>';
+}
+/* 필요한 옷 탭: 모든 체크에서 적어둔 이름을 겹치는 횟수 순위대로 */
+function neededHTML() {
+  var r = neededClothes();
+  if (!r.list.length) {
+    var h = '<div class="need-empty">아직 적어둔 필요한 옷이 없어요.<br>' +
+      "체크 자리에서 없음으로 표시하고 뭐가 없는지 적으면<br>여기에 순위대로 모여요.</div>";
+    if (r.unnamed) {
+      h += '<p class="hint">이름 없이 없음으로만 표시한 자리가 ' + r.unnamed +
+        "개 있어요. 그 자리에 이름을 적으면 여기에도 떠요.</p>";
+    }
+    return h;
+  }
+  var h = '<div class="need-list">' + r.list.map(function (n, i) {
+    return '<div class="need-row"><span class="need-rank">' + (i + 1) + "</span>" +
+      '<span class="need-main"><b title="' + esc(n.name) + '">' + esc(n.name) + "</b>" +
+      "<span>" + esc(n.cats.join(" · ")) + " 자리</span></span>" +
+      '<span class="need-count">' + n.count + "번</span></div>";
+  }).join("") + "</div>";
+  if (r.unnamed) {
+    h += '<p class="hint">이름 없이 없음으로만 표시한 자리가 ' + r.unnamed +
+      "개 있어요. 그 자리에 이름을 적으면 순위에도 들어가요.</p>";
+  }
+  return h;
+}
+
 /* ---------- 화면 ---------- */
 var pages = {
   closet: function () {
@@ -1447,8 +1570,7 @@ var pages = {
       h += '<div class="row"><button data-act="togglebg">' +
         (o.bgRemoved ? "원본 사진으로 되돌리기" : "배경 지우기") + "</button></div>";
     }
-    h += fields(o);
-    h += '<button class="big" data-act="saveitem"' + (s.busy ? " disabled" : "") + ">저장</button>";
+    /* 이 옷이 들어간 코디는 분류보다 위에 둔다 (저장된 옷만) */
     if (isSaved) {
       var inSets = db.sets.map(function (x, idx) { return { x: x, idx: idx }; })
         .filter(function (e) { return e.x.ids.includes(o.id); });
@@ -1457,6 +1579,10 @@ var pages = {
           ? '<div class="set-grid">' +
             inSets.map(function (e) { return setTile(e.x, e.idx); }).join("") + "</div>"
           : '<p class="hint">아직 없어요</p>');
+    }
+    h += fields(o);
+    h += '<button class="big" data-act="saveitem"' + (s.busy ? " disabled" : "") + ">저장</button>";
+    if (isSaved) {
       h += '<button class="big danger" data-act="delitem">이 옷 삭제</button>';
     }
     return h;
@@ -1535,7 +1661,7 @@ var pages = {
       var h = '<button class="back" data-act="closecheckdetail" aria-label="체크 목록으로 돌아가기">' +
         '<svg viewBox="0 0 10 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5L2 7.5l6.5 6"/></svg>' +
         "<span>체크</span></button>";
-      h += '<p class="hint" style="margin-top:2px">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시해요. 필요 없는 자리는 ×로 지우면 남은 자리가 커지고, 아래에서 다시 추가할 수 있어요. 고른 내용은 바로 저장돼요.</p>';
+      h += '<p class="hint" style="margin-top:2px">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시하고 뭐가 없는지 적어둬요. 필요 없는 자리는 ×로 지우면 남은 자리가 커지고, 아래에서 다시 추가할 수 있어요. 고른 내용은 바로 저장돼요.</p>';
       h += checkBoardHTML(x, "체크한 코디 사진");
       h += '<div class="detail-head"><b>' + esc(x.date) + " 체크</b>" +
         "<span>" + checkSummaryText(x) + "</span>" +
@@ -1545,6 +1671,11 @@ var pages = {
     }
 
     var h = head("체크");
+    h += checkTabsHTML();
+    if (s.checkTab === "needed") {
+      h += neededHTML();
+      return h;
+    }
     if (!s.check) {
       h += '<button class="upload" data-act="addcheck">' +
         '<span class="up-plus">' + plusIcon(22, 1.8) + "</span><strong>코디 사진 올리기</strong>" +
@@ -1561,7 +1692,7 @@ var pages = {
       h += checkBoardHTML(c, "올린 코디 사진");
       h += '<div class="row"><button data-act="addcheck">사진 바꾸기</button>' +
         '<button data-act="cancelcheck">취소</button></div>';
-      h += '<p class="hint">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시해 주세요. 필요 없는 자리는 ×로 지우면 남은 자리가 커져요.</p>';
+      h += '<p class="hint">자리를 눌러 내 옷을 고르거나, 없으면 없음으로 표시하고 뭐가 없는지 적어 주세요. 필요 없는 자리는 ×로 지우면 남은 자리가 커져요.</p>';
       h += '<div class="detail-head"><b>채운 자리 ' + checkFilledCount(c) + "/" +
         visibleCheckSlotCats(c).length + "</b><span>" + checkSummaryText(c) + "</span></div>";
       h += '<button class="big" data-act="savecheck">' +
@@ -1572,15 +1703,25 @@ var pages = {
        날짜는 빼고 고른 옷·없는 옷 개수를 사진 아래 두 줄로 보여준다 (붉은 건 없는 옷 줄만).
        없는 옷 개수는 옷 없이 없음 표시한 자리까지 센다 */
     if (db.checks.length) {
-      h += "<h2>체크 기록</h2>" + '<div class="set-grid">' + db.checks.map(function (x, idx) {
+      h += '<div class="set-grid">' + db.checks.map(function (x, idx) {
         var miss = checkMissingCount(x);
         var picked = x.ids.length;
+        /* 적어둔 필요한 옷 이름 (중복은 한 번만) */
+        var needNames = [];
+        checkNeedEntries(x).forEach(function (e) {
+          if (!needNames.includes(e.name)) needNames.push(e.name);
+        });
         return '<div class="set-cell">' +
           '<button class="set-open" data-act="opencheck" data-id="' + idx +
-          '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + '벌">' +
+          '" aria-label="체크 상세 보기, 고른 옷 ' + picked + "벌, 없는 옷 " + miss + "벌" +
+          (needNames.length ? ", 필요한 옷 " + esc(needNames.join(", ")) : "") + '">' +
           '<div class="set-pic check-pic"><img src="' + esc(x.img) + '" alt=""></div>' +
           '<div class="check-counts"><span class="picked-line">고른 옷 <small>' + picked + "벌</small></span>" +
           '<span class="missing-line">없는 옷 <small>' + miss + "벌</small></span></div>" +
+          (needNames.length
+            ? '<div class="check-needs" title="' + esc(needNames.join(", ")) + '">' +
+              esc(needNames.join(", ")) + "</div>"
+            : "") +
           "</button></div>";
       }).join("") + "</div>";
     }
@@ -2025,13 +2166,18 @@ function renderModal() {
       var shown = m.sub
         ? catItems.filter(function (i) { return i.sub === m.sub; }) : catItems;
       var missOn = slotIsMissing(cslot);
-      var slotEmpty = !cslot.ids.length && !cslot.missing;
+      var slotEmpty = !cslot.ids.length && !cslot.missing && !slotNeedName(cslot);
       body = "<h2>" + esc(m.cat) + " 자리</h2>" +
-        "<p>내 옷이 있으면 눌러서 넣고, 없으면 없음으로 표시해요. 여러 벌도 넣을 수 있어요.</p>" +
+        "<p>내 옷이 있으면 눌러서 넣고, 없으면 없음으로 표시하고 뭐가 없는지 적어둬요. 여러 벌도 넣을 수 있어요.</p>" +
         '<div class="slot-actions">' +
         '<button class="toggle' + (missOn ? " on" : "") + '" data-act="slotmissing" aria-pressed="' + missOn + '">' +
         '<span class="box">' + (missOn ? "✓" : "") + "</span>없음</button>" +
         '<button class="toggle" data-act="slotclear"' + (slotEmpty ? " disabled" : "") + ">비우기</button></div>";
+      if (missOn) {
+        body += '<div class="need-field"><label for="needInput">필요한 옷</label>' +
+          '<input type="text" id="needInput" maxlength="40" placeholder="예: 검정 벨트" ' +
+          'autocapitalize="none" spellcheck="false" value="' + esc(cslot.need || "") + '"></div>';
+      }
       if (subList.length > 1) {
         body += '<div class="chips scroll" style="margin-top:14px">' +
           subList.map(function (v) { return chip("slotsub", v, m.sub || ""); }).join("") + "</div>";
@@ -2058,6 +2204,11 @@ function renderModal() {
   }
   var inp = $("#modalInput");
   if (inp) inp.focus();
+  if (s.focusNeed) {
+    s.focusNeed = false;
+    var needInp = $("#needInput");
+    if (needInp) { needInp.focus(); needInp.select(); }
+  }
 }
 function render() {
   /* 가로 스크롤 칩 상자(옷 상세 편집 폼)의 위치를 기억해 둔다.
@@ -2203,7 +2354,7 @@ $("#file").addEventListener("change", function (e) {
       } else {
         s.check.img = img;
       }
-      s.page = "check";
+      s.page = "check"; s.checkTab = "records";
       render();
       window.scrollTo(0, 0);
     }).catch(function () {
@@ -2263,11 +2414,33 @@ $("#importFile").addEventListener("change", function (e) {
 });
 
 /* ---------- 입력 ---------- */
+/* 필요한 옷 이름은 타이핑 중 매 글자 저장하지 않고 잠깐 뒤에 한 번 저장한다 */
+var needSaveTimer = null;
+function scheduleNeedSave(x) {
+  clearTimeout(needSaveTimer);
+  needSaveTimer = setTimeout(function () { commitCheckEdit(x); }, 600);
+}
+function flushNeedSave() {
+  clearTimeout(needSaveTimer);
+  var x = activeCheck();
+  if (x && s.modal && s.modal.kind === "checkslot") commitCheckEdit(x);
+}
 document.addEventListener("input", function (e) {
   var k = e.target.dataset && e.target.dataset.f;
   if (k && s.draft) s.draft[k] = e.target.value;
   if (e.target.id === "loginEmail") auth.emailDraft = e.target.value;
   if (e.target.id === "pinInput") s.pinDraft = e.target.value;
+  if (e.target.id === "needInput") {
+    var nx = activeCheck(), ns = activeSlot();
+    if (nx && ns) {
+      ns.need = e.target.value;
+      ensureCheckSlots(nx);
+      scheduleNeedSave(nx);
+    }
+  }
+});
+document.addEventListener("change", function (e) {
+  if (e.target.id === "needInput") flushNeedSave();
 });
 document.addEventListener("submit", function (e) {
   if (e.target.id === "loginForm") { e.preventDefault(); sendLoginLink(); }
@@ -2277,6 +2450,12 @@ document.addEventListener("keydown", function (e) {
   if (e.target.id === "tagInput") { e.preventDefault(); addTag(); }
   if (e.target.id === "modalInput") { e.preventDefault(); confirmModal(); }
   if (e.target.id === "pinInput") { e.preventDefault(); pinFromInput(); }
+  if (e.target.id === "needInput") {
+    e.preventDefault();
+    flushNeedSave();
+    s.modal = null;
+    render();
+  }
 });
 function addTag() {
   var inp = $("#tagInput");
@@ -2404,6 +2583,7 @@ document.addEventListener("click", function (e) {
 
   if (d.act === "overlay") {
     if (e.target === b && !(s.pin && s.pin.status === "saving")) {
+      flushNeedSave();
       s.modal = null; pendingImport = null; s.pin = null; render();
     }
     return;
@@ -2508,6 +2688,10 @@ document.addEventListener("click", function (e) {
       render(); window.scrollTo(0, 0);
       break;
     }
+    case "checktab":
+      s.checkTab = d.id === "needed" ? "needed" : "records";
+      render();
+      break;
     case "openslot":
       if (activeCheck()) {
         s.modal = { kind: "checkslot", cat: d.id, sub: "" };
@@ -2519,6 +2703,8 @@ document.addEventListener("click", function (e) {
       if (missX && missSlot) {
         toggleSlotMissing(missSlot);
         commitCheckEdit(missX);
+        /* 없음으로 표시하면 바로 뭐가 없는지 적을 수 있게 입력칸으로 */
+        if (slotIsMissing(missSlot)) s.focusNeed = true;
         render();
       }
       break;
@@ -2614,6 +2800,7 @@ document.addEventListener("click", function (e) {
         save();
         s.check = null;
         s.modal = null;
+        s.checkTab = "records";
         render(); window.scrollTo(0, 0);
         toast("체크 세트로 저장했어요");
       }
@@ -2782,6 +2969,7 @@ document.addEventListener("click", function (e) {
       render();
       break;
     case "modalcancel":
+      flushNeedSave();
       s.modal = null;
       pendingImport = null;
       s.pin = null;
@@ -2828,10 +3016,12 @@ document.addEventListener("click", function (e) {
       render();
       break;
     case "opencheck":
+      s.checkTab = "records";
       s.checkDetail = +d.id;
       render(); window.scrollTo(0, 0);
       break;
     case "closecheckdetail":
+      s.checkTab = "records";
       s.checkDetail = null;
       s.checkPhotoIdx = null;
       s.modal = null;
@@ -3209,7 +3399,7 @@ function confirmBoardImport() {
     save();
     s.pin = null; s.modal = null; s.pinDraft = "";
     s.check = null; s.checkDetail = null;
-    s.page = "check";
+    s.page = "check"; s.checkTab = "records";
     render(); window.scrollTo(0, 0);
     toast("체크에 " + records.length + "장 넣었어요");
   });
@@ -3225,7 +3415,7 @@ function confirmPinImport() {
     save();
     s.pin = null; s.modal = null; s.pinDraft = "";
     s.check = null; s.checkDetail = null;
-    s.page = "check";
+    s.page = "check"; s.checkTab = "records";
     render(); window.scrollTo(0, 0);
     toast("체크에 넣었어요");
   });
