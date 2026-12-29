@@ -262,11 +262,41 @@
   .photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
   .photo-thumb{aspect-ratio:1;background:var(--soft);border-radius:14px;overflow:hidden;padding:6px;min-height:0}
   .photo-thumb img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
-  .set-preview{
-    position:relative;background:var(--surface);border:1px solid var(--line);
-    border-radius:14px;overflow:hidden;margin-top:12px;
+  /* 코디 목록: 한 줄에 3개. 미리보기는 콜라주 비율(3:4)이라 빈 공간 없이 꽉 찬다 */
+  .set-grid{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:20px 10px;margin-top:16px;
   }
-  .set-preview .layer{cursor:default}
+  .set-cell{position:relative;min-width:0}
+  .set-open{
+    display:block;width:100%;min-width:0;min-height:0;
+    background:none;border-radius:0;padding:0;text-align:left;
+  }
+  .set-open:active{transform:none}
+  .set-pic{
+    position:relative;aspect-ratio:3/4;background:var(--surface);
+    border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  }
+  .set-pic>img{width:100%;height:100%;object-fit:contain;display:block}
+  .set-canvas{position:absolute;inset:0}
+  .set-canvas .layer{cursor:default}
+  .set-fallback{
+    position:absolute;inset:0;display:grid;gap:4px;padding:8px;
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
+  }
+  .set-fallback.single{grid-template-columns:minmax(0,1fr)}
+  .set-fallback img{width:100%;height:100%;min-height:0;object-fit:contain;display:block}
+  .set-name{
+    font-size:13px;font-weight:500;color:var(--ink2);margin-top:8px;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  }
+  .set-meta{font-size:12px;color:var(--faint);margin-top:2px}
+  .set-del{
+    position:absolute;top:6px;right:6px;z-index:2;
+    width:26px;height:26px;min-height:26px;border-radius:50%;padding:0;
+    background:rgba(255,255,255,.92);border:1px solid var(--line);color:var(--sub);
+    font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;
+  }
   /* 마이 */
   .profile{display:flex;align-items:center;gap:15px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px}
   .avatar{width:56px;height:56px;border-radius:50%;background:var(--soft2);display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink2)}
@@ -616,27 +646,33 @@ function layerHTML(l, interactive, selected) {
   }
   return h + "</div>";
 }
-function setCard(x, idx) {
+/* 코디 셀 하나 (3열 그리드). 콜라주 이미지가 있으면 그대로,
+   없으면 에디터 배치를 축소해서 보여준다. 누르면 에디터로 열린다 */
+function setTile(x, idx) {
   var items = x.ids.map(find).filter(Boolean);
   var layout = (x.layout || []).filter(function (l) { return layerSrc(l); });
   var count = items.length ? items.length + "벌" : layout.length + "장";
-  var body;
-  if (layout.length) {
-    /* 에디터에서 배치한 그대로 미리보기 */
-    body = '<div class="set-preview" style="aspect-ratio:' + (x.ratio || 0.8) + '">' +
+  var pic;
+  if (x.img) {
+    pic = '<img src="' + x.img + '" alt="">';
+  } else if (layout.length) {
+    pic = '<div class="set-canvas">' +
       layout.slice().sort(function (a, b) { return a.z - b.z; })
         .map(function (l) { return layerHTML(l, false, false); }).join("") + "</div>";
-  } else if (x.img) {
-    /* 배치가 없는 불러온 코디는 콜라주 사진을 그대로 보여준다 */
-    body = '<div class="card-photo" style="margin:12px 0 0"><img src="' + x.img + '" alt=""></div>';
+  } else if (items.length) {
+    pic = '<div class="set-fallback' + (items.length === 1 ? " single" : "") + '">' +
+      items.map(function (i) { return '<img src="' + i.img + '" alt="">'; }).join("") + "</div>";
   } else {
-    body = '<div class="grid">' + items.map(function (i) { return tile(i, "view"); }).join("") + "</div>";
+    pic = "";
   }
   var title = x.name ? esc(x.name) : esc(x.date || "") + " 코디";
-  return '<section class="card"><div class="card-head"><b>' + title + "</b>" +
-    "<span>" + count + "</span>" +
-    '<button class="del" data-act="delset" data-id="' + idx + '">삭제</button></div>' +
-    body + "</section>";
+  return '<div class="set-cell">' +
+    '<button class="set-open" data-act="openset" data-id="' + idx + '" aria-label="' + title + ' 코디 열기">' +
+    '<div class="set-pic">' + pic + "</div>" +
+    '<div class="set-name">' + title + "</div>" +
+    '<div class="set-meta">' + count + "</div></button>" +
+    '<button class="set-del" data-act="delset" data-id="' + idx + '" aria-label="' + title + ' 코디 삭제">×</button>' +
+    "</div>";
 }
 
 /* ---------- 옷 세부정보 폼 ---------- */
@@ -753,7 +789,8 @@ var pages = {
         .filter(function (e) { return e.x.ids.includes(o.id); });
       h += "<h2>이 옷이 들어간 코디</h2>" +
         (inSets.length
-          ? inSets.map(function (e) { return setCard(e.x, e.idx); }).join("")
+          ? '<div class="set-grid">' +
+            inSets.map(function (e) { return setTile(e.x, e.idx); }).join("") + "</div>"
           : '<p class="hint">아직 없어요</p>');
       h += '<button class="big danger" data-act="delitem">이 옷 삭제</button>';
     }
@@ -765,7 +802,8 @@ var pages = {
     if (!db.sets.length) {
       h += '<div class="empty">아직 코디가 없어요<br>+ 버튼으로 옷을 묶어보세요</div>';
     } else {
-      h += db.sets.map(function (x, idx) { return setCard(x, idx); }).join("");
+      h += '<div class="set-grid">' +
+        db.sets.map(function (x, idx) { return setTile(x, idx); }).join("") + "</div>";
     }
     return h;
   },
@@ -929,6 +967,13 @@ function drawLayers() {
 }
 function findLayer(uid) {
   return s.editor && s.editor.layers.find(function (l) { return l.uid === uid; });
+}
+/* 에디터를 열 때의 배치와 비교해, 바꾼 게 있을 때만 버리기 확인을 띄운다 */
+function editorSnapshot(ed) {
+  return JSON.stringify(ed.layers.map(function (l) {
+    return [l.uid, l.itemId, !!l.img,
+      Math.round(l.x * 10), Math.round(l.y * 10), Math.round(l.w * 10)];
+  }));
 }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 /* drop: {cx, cy} 캔버스 기준 % 중심 좌표. 없으면 가운데에 살짝 어긋나게 쌓는다 */
@@ -1432,8 +1477,8 @@ function confirmModal() {
     syncNow();
     toast("데이터를 불러왔어요");
   } else if (m.kind === "discardcodi") {
+    s.page = (s.editor && s.editor.returnTo) || "codi";
     s.editor = null;
-    s.page = "codi";
     window.scrollTo(0, 0);
   }
   s.modal = null;
@@ -1536,12 +1581,12 @@ document.addEventListener("click", function (e) {
       }
       break;
     case "closecodi":
-      if (s.editor && s.editor.layers.length) {
+      if (s.editor && editorSnapshot(s.editor) !== s.editor.initial) {
         s.modal = { kind: "discardcodi" };
         render();
       } else {
+        s.page = (s.editor && s.editor.returnTo) || "codi";
         s.editor = null;
-        s.page = "codi";
         render(); window.scrollTo(0, 0);
       }
       break;
@@ -1569,10 +1614,49 @@ document.addEventListener("click", function (e) {
       toast("체크 세트로 저장했어요");
       break;
     case "gopick":
-      s.editor = { tool: "closet", cat: "전체", sub: "", layers: [], selected: null, zTop: 0, photos: [] };
+      s.editor = { tool: "closet", cat: "전체", sub: "", layers: [], selected: null, zTop: 0, photos: [], editIdx: null, returnTo: "codi" };
+      s.editor.initial = editorSnapshot(s.editor);
       s.page = "pick";
       render(); window.scrollTo(0, 0);
       break;
+    case "openset": {
+      var sidx = +d.id, set = db.sets[sidx];
+      if (!set) break;
+      var layers = (set.layout || []).filter(function (l) { return layerSrc(l); })
+        .map(function (l, i) {
+          return {
+            uid: l.uid || ("L" + sidx + "_" + i), itemId: l.itemId || null,
+            img: l.img || null, ratio: l.ratio || 1.15,
+            x: l.x, y: l.y, w: l.w, z: l.z || i + 1
+          };
+        });
+      if (!layers.length && set.ids.length) {
+        /* 배치가 없는 코디는 옷을 2열로 깔아 에디터에서 옮길 수 있게 한다 */
+        layers = set.ids.filter(function (id) { return find(id); }).map(function (id, i) {
+          return {
+            uid: "L" + sidx + "_" + i, itemId: id, img: null, ratio: 1.15,
+            x: i % 2 ? 52 : 2, y: 2 + Math.floor(i / 2) * 50, w: 46, z: i + 1
+          };
+        });
+      }
+      if (!layers.length && set.img) {
+        layers = [{ uid: "L" + sidx + "_img", itemId: null, img: set.img, ratio: 4 / 3, x: 4, y: 2, w: 92, z: 1 }];
+      }
+      var photos = [];
+      layers.forEach(function (l) {
+        if (l.img && !photos.includes(l.img)) photos.push(l.img);
+      });
+      s.editor = {
+        tool: "closet", cat: "전체", sub: "", layers: layers, selected: null,
+        zTop: layers.reduce(function (m, l) { return Math.max(m, l.z); }, 0),
+        photos: photos, editIdx: sidx, editId: set.id,
+        returnTo: s.page === "edit" ? "edit" : "codi"
+      };
+      s.editor.initial = editorSnapshot(s.editor);
+      s.page = "pick";
+      render(); window.scrollTo(0, 0);
+      break;
+    }
     case "savecodi": {
       var ed = s.editor;
       if (!ed || !ed.layers.length) { toast("캔버스에 옷이나 사진을 먼저 올려주세요"); break; }
@@ -1582,21 +1666,36 @@ document.addEventListener("click", function (e) {
       ed.layers.forEach(function (l) {
         if (l.itemId && !ids.includes(l.itemId)) ids.push(l.itemId);
       });
-      db.sets.unshift({
-        id: Date.now(), date: today(), ids: ids, ratio: ratio,
-        layout: ed.layers.map(function (l) {
-          return {
-            uid: l.uid, itemId: l.itemId, img: l.img, ratio: l.ratio,
-            x: Math.round(l.x * 10) / 10, y: Math.round(l.y * 10) / 10,
-            w: Math.round(l.w * 10) / 10, z: l.z
-          };
-        })
+      var layout = ed.layers.map(function (l) {
+        return {
+          uid: l.uid, itemId: l.itemId, img: l.img, ratio: l.ratio,
+          x: Math.round(l.x * 10) / 10, y: Math.round(l.y * 10) / 10,
+          w: Math.round(l.w * 10) / 10, z: l.z
+        };
       });
-      save();
-      s.editor = null;
-      s.page = "codi";
-      render(); window.scrollTo(0, 0);
-      toast("코디 세트로 저장했어요");
+      var target = ed.editIdx != null ? db.sets[ed.editIdx] : null;
+      if (target && target.id === ed.editId) {
+        /* 기존 코디 수정: 이름·날짜는 두고 배치만 바꾼다.
+           옛 콜라주는 지워야 목록 미리보기에 새 배치가 보인다 */
+        target.ids = ids;
+        target.layout = layout;
+        target.ratio = ratio;
+        delete target.img;
+        save();
+        s.page = ed.returnTo || "codi";
+        s.editor = null;
+        render(); window.scrollTo(0, 0);
+        toast("코디를 수정했어요");
+      } else {
+        db.sets.unshift({
+          id: Date.now(), date: today(), ids: ids, ratio: ratio, layout: layout
+        });
+        save();
+        s.editor = null;
+        s.page = "codi";
+        render(); window.scrollTo(0, 0);
+        toast("코디 세트로 저장했어요");
+      }
       break;
     }
     case "saveitem": {
