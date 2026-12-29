@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1750">
+<meta name="app-version" content="2026-12-29-1800">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -462,7 +462,20 @@
   .stage{
     position:relative;flex:none;width:min(100%,380px,38dvh);aspect-ratio:4/5;margin:0 auto;
     background:var(--surface);border:1px solid var(--line);border-radius:24px;overflow:hidden;
-    touch-action:none;
+    touch-action:none;transition:width .25s ease;
+  }
+  /* 시트 접음: 시트는 사라지고 캔버스가 화면을 채우게 커지며,
+     하단에는 옷장/사진 알약만 남는다 (알약을 누르면 시트가 다시 올라온다) */
+  .editor.sheet-down .stage{
+    width:min(100%,560px,calc((100dvh - 196px)*0.8));
+    margin:auto auto 0;
+  }
+  .editor.sheet-down .ed-sheet{display:none}
+  .editor.sheet-down .toolbar{
+    margin:auto auto calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  @media (prefers-reduced-motion:reduce){
+    .stage{transition:none}
   }
   .stage.drop{outline:2px dashed var(--ink);outline-offset:-9px}
   .stage-empty{
@@ -473,12 +486,11 @@
   .layer:active{cursor:grabbing}
   .layer img{width:100%;height:auto;display:block;pointer-events:none;-webkit-user-drag:none}
   .layer.sel{outline:1.5px solid var(--ink);outline-offset:2px}
-  .layer-del,.layer-resize{
+  .layer-resize{
     position:absolute;width:29px;height:29px;border-radius:50%;z-index:2;
     display:none;align-items:center;justify-content:center;line-height:1;
   }
-  .layer.sel .layer-del,.layer.sel .layer-resize{display:flex}
-  .layer-del{top:6px;right:6px;background:var(--ink);color:#fff;font-size:16px;border:0;padding:0;min-height:29px}
+  .layer.sel .layer-resize{display:flex}
   .layer-resize{
     bottom:6px;right:6px;background:#fff;color:var(--ink);border:1.5px solid var(--ink);
     font-size:13px;cursor:nwse-resize;touch-action:none;
@@ -513,7 +525,13 @@
   .ed-grid .meta{font-size:11.5px}
   /* 에디터는 전체 화면이라 하단 메뉴가 시트 옷을 가리지 않게 숨긴다 (닫기는 ✕) */
   body[data-page="pick"] nav{display:none}
-  .ed-grab{width:44px;height:5px;border-radius:99px;background:var(--soft2);margin:2px auto 14px}
+  .ed-grab-btn{
+    display:flex;align-items:center;justify-content:center;
+    width:100%;height:32px;min-height:32px;margin:-4px 0 6px;padding:0;
+    background:none;border:0;touch-action:none;cursor:grab;
+  }
+  .ed-grab-btn:active{cursor:grabbing}
+  .ed-grab{width:44px;height:5px;border-radius:99px;background:var(--soft2)}
   .drag-handle{
     position:absolute;top:7px;right:7px;width:31px;height:31px;border-radius:50%;z-index:2;
     background:rgba(255,255,255,.94);border:1px solid var(--line);color:var(--sub);
@@ -1199,15 +1217,48 @@ function layerSrc(l) {
   var it = l.itemId ? find(l.itemId) : null;
   return it ? it.img : "";
 }
+/* 배치 좌표를 캔버스 % 기준으로 맞춘다. 에디터가 만든 배치는 그대로 두고,
+   0~1 비율이나 픽셀 좌표로 들어온 배치만 캔버스 안에 들어오게 줄인다.
+   (안 맞추면 옷이 캔버스 밖으로 흩어져 보인다) */
+function normalizeLayout(layers) {
+  var ls = (layers || []).map(function (l) { return Object.assign({}, l); });
+  if (!ls.length) return ls;
+  function clampN(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  var fraction = ls.every(function (l) {
+    return Math.abs(l.x) <= 1.5 && Math.abs(l.y) <= 1.5 && l.w <= 1.5;
+  });
+  if (fraction) {
+    ls.forEach(function (l) { l.x *= 100; l.y *= 100; l.w *= 100; });
+  } else if (ls.some(function (l) { return l.w > 135 || l.x > 88 || l.y > 90; })) {
+    /* 에디터 한계(너비 135·x 88·y 90)를 넘는 값은 픽셀 좌표로 보고
+       전체 배치가 캔버스를 채우도록 같은 비율로 축소한다 */
+    var maxRight = 0, maxBottom = 0;
+    ls.forEach(function (l) {
+      maxRight = Math.max(maxRight, l.x + l.w);
+      maxBottom = Math.max(maxBottom, l.y + l.w * (l.ratio || 1.15) * 0.8);
+    });
+    var sx = maxRight > 0 ? 100 / maxRight : 1;
+    var sy = maxBottom > 0 ? 100 / maxBottom : 1;
+    ls.forEach(function (l) { l.x *= sx; l.w *= sx; l.y *= sy; });
+  }
+  ls.forEach(function (l) {
+    l.w = clampN(l.w, 10, 135);
+    l.x = clampN(l.x, -l.w + 12, 88);
+    l.y = clampN(l.y, -30, 90);
+  });
+  return ls;
+}
 function layerHTML(l, interactive, selected) {
   var src = layerSrc(l);
   if (!src) return "";
+  /* 삭제는 × 버튼 없이 더블클릭(더블탭)으로 한다 — 옷을 위로 올리면
+     ×가 다른 옷에 가려져서 뺐다 */
   var h = '<div class="layer' + (selected ? " sel" : "") + '" data-uid="' + l.uid + '"' +
+    (interactive ? ' title="더블클릭하면 지워져요"' : "") +
     ' style="left:' + l.x + "%;top:" + l.y + "%;width:" + l.w + "%;z-index:" + l.z + '">' +
     '<img src="' + src + '" alt="" draggable="false">';
   if (interactive) {
-    h += '<button class="layer-del" data-act="dellayer" data-id="' + l.uid + '" aria-label="캔버스에서 지우기">×</button>' +
-      '<span class="layer-resize" aria-hidden="true">⤢</span>';
+    h += '<span class="layer-resize" aria-hidden="true">⤢</span>';
   }
   return h + "</div>";
 }
@@ -1215,7 +1266,7 @@ function layerHTML(l, interactive, selected) {
    없으면 에디터 배치를 축소해서 보여준다. 누르면 에디터로 열린다 */
 function setTile(x, idx) {
   var items = x.ids.map(find).filter(Boolean);
-  var layout = (x.layout || []).filter(function (l) { return layerSrc(l); });
+  var layout = normalizeLayout((x.layout || []).filter(function (l) { return layerSrc(l); }));
   var count = items.length ? items.length + "벌" : layout.length + "장";
   var pic;
   if (x.img) {
@@ -1379,7 +1430,7 @@ var pages = {
     var ed = s.editor;
     var wardrobe = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M9.8 11v2.4M14.2 11v2.4"/></svg>';
     var photo = '<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17l4.6-4.2 3.2 2.8 3-2.6L20 17.6"/></svg>';
-    var h = '<div class="editor">';
+    var h = '<div class="editor' + (ed.sheetDown ? " sheet-down" : "") + '">';
     h += '<div class="ed-head"><button class="ed-x" data-act="closecodi" aria-label="코디 만들기를 닫기">✕</button>' +
       '<button class="ed-save" data-act="savecodi">저장</button></div>';
     h += '<div class="stage" id="stage">' + stageHTML() + "</div>";
@@ -1387,7 +1438,9 @@ var pages = {
       '<button data-act="toolcloset" role="tab" aria-selected="' + (ed.tool === "closet") + '" aria-label="옷장에서 올리기" class="' + (ed.tool === "closet" ? "on" : "") + '">' + wardrobe + "</button>" +
       '<button data-act="toolphoto" role="tab" aria-selected="' + (ed.tool === "photo") + '" aria-label="사진 올리기" class="' + (ed.tool === "photo" ? "on" : "") + '">' + photo + "</button>" +
       "</div>";
-    h += '<div class="ed-sheet" id="edSheet"><div class="ed-grab"></div>';
+    h += '<div class="ed-sheet" id="edSheet">' +
+      '<button class="ed-grab-btn" id="edGrab" aria-label="시트 접기" aria-expanded="true">' +
+      '<span class="ed-grab"></span></button>';
     if (ed.tool === "closet") {
       var list = db.items.filter(function (i) {
         return (ed.cat === "전체" || i.cat === ed.cat) && (!ed.sub || i.sub === ed.sub);
@@ -1589,8 +1642,8 @@ function bindEditor() {
   var stage = $("#stage"), sheet = $("#edSheet");
   if (!stage || !sheet || !s.editor) return;
 
-  /* --- 캔버스 위 아이템: 이동 · 크기 조절 · 핀치 --- */
-  var pointers = {}, drag = null;
+  /* --- 캔버스 위 아이템: 이동 · 크기 조절 · 핀치 · 더블탭 삭제 --- */
+  var pointers = {}, drag = null, lastTap = null;
   function applyLayer(layer) {
     var el = stage.querySelector('[data-uid="' + layer.uid + '"]');
     if (!el) return;
@@ -1599,7 +1652,6 @@ function bindEditor() {
     el.style.width = layer.w + "%";
   }
   stage.addEventListener("pointerdown", function (e) {
-    if (e.target.closest(".layer-del")) return;
     var el = e.target.closest(".layer");
     if (!el) { selectLayer(null); return; }
     var uid = el.dataset.uid;
@@ -1622,7 +1674,7 @@ function bindEditor() {
     } else if (e.target.closest(".layer-resize")) {
       drag = { mode: "resize", uid: uid, sx: e.clientX, sw: layer.w };
     } else {
-      drag = { mode: "move", uid: uid, sx: e.clientX, sy: e.clientY, ox: layer.x, oy: layer.y };
+      drag = { mode: "move", uid: uid, sx: e.clientX, sy: e.clientY, ox: layer.x, oy: layer.y, t: Date.now() };
     }
     e.preventDefault();
   });
@@ -1655,6 +1707,32 @@ function bindEditor() {
     e.preventDefault();
   });
   function endPointer(e) {
+    /* 더블클릭(더블탭) 삭제: 짧게, 거의 안 움직이고 두 번 눌렀을 때만.
+       드래그·핀치·크기 조절 뒤에는 지워지지 않는다.
+       iOS에서 dblclick이 불안정해 pointerup 간격으로 직접 잰다 */
+    if (e.type === "pointerup" && drag && drag.mode === "move" &&
+        Object.keys(pointers).length === 1 &&
+        Date.now() - drag.t < 350 &&
+        Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) {
+      var now = Date.now();
+      if (lastTap && lastTap.uid === drag.uid && now - lastTap.t < 400 &&
+          Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 48) {
+        var uid = drag.uid;
+        lastTap = null;
+        delete pointers[e.pointerId];
+        drag = null;
+        if (s.editor) {
+          s.editor.layers = s.editor.layers.filter(function (l) { return l.uid !== uid; });
+          if (s.editor.selected === uid) s.editor.selected = null;
+          drawLayers();
+          toast("캔버스에서 지웠어요");
+        }
+        return;
+      }
+      lastTap = { uid: drag.uid, t: now, x: e.clientX, y: e.clientY };
+    } else if (drag && drag.mode !== "move") {
+      lastTap = null;
+    }
     delete pointers[e.pointerId];
     if (Object.keys(pointers).length < 2 && drag && drag.mode === "pinch") drag = null;
     if (!Object.keys(pointers).length) drag = null;
@@ -1726,6 +1804,52 @@ function bindEditor() {
   window.addEventListener("pointermove", onWinMove);
   window.addEventListener("pointerup", onWinUp);
   window.addEventListener("pointercancel", onWinUp);
+
+  /* --- 시트 접기: 손잡이를 아래로 끌거나 눌러 접는다.
+     접으면 캔버스가 커지고 하단 알약만 남으며, 알약을 누르면 다시 열린다 --- */
+  var grab = $("#edGrab");
+  if (grab) {
+    var grabDrag = null, grabSuppressClick = false;
+    function setSheetDown(down) {
+      if (!s.editor) return;
+      s.editor.sheetDown = down;
+      var edEl = stage.closest(".editor");
+      if (edEl) edEl.classList.toggle("sheet-down", down);
+      sheet.style.transform = "";
+      sheet.style.transition = "";
+    }
+    grab.addEventListener("pointerdown", function (e) {
+      grabDrag = { id: e.pointerId, sy: e.clientY, dy: 0, t: Date.now() };
+      try { grab.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    grab.addEventListener("pointermove", function (e) {
+      if (!grabDrag || e.pointerId !== grabDrag.id) return;
+      grabDrag.dy = e.clientY - grabDrag.sy;
+      sheet.style.transition = "none";
+      sheet.style.transform = "translateY(" + Math.max(0, grabDrag.dy) + "px)";
+      e.preventDefault();
+    });
+    function endGrab(e) {
+      if (!grabDrag || e.pointerId !== grabDrag.id) return;
+      var dy = grabDrag.dy, tap = Math.abs(dy) < 6 && Date.now() - grabDrag.t < 400;
+      grabSuppressClick = Math.abs(dy) >= 6;
+      grabDrag = null;
+      if (e.type === "pointerup" && (dy > 56 || tap)) {
+        setSheetDown(true);
+      } else {
+        sheet.style.transition = "transform .2s ease";
+        sheet.style.transform = "";
+      }
+    }
+    grab.addEventListener("pointerup", endGrab);
+    grab.addEventListener("pointercancel", endGrab);
+    grab.addEventListener("click", function () {
+      /* 키보드 Enter/Space로도 접히게. 드래그 뒤 클릭은 무시 */
+      if (grabSuppressClick) { grabSuppressClick = false; return; }
+      setSheetDown(true);
+    });
+  }
 
   sheet.addEventListener("click", function (e) {
     if (Date.now() < suppressUntil) return;
@@ -2248,17 +2372,11 @@ document.addEventListener("click", function (e) {
       $("#file").click();
       break;
     case "toolcloset":
-      if (s.editor) { s.editor.tool = "closet"; render(); }
+      /* 접힌 상태에서 알약을 누르면 시트가 다시 올라온다 */
+      if (s.editor) { s.editor.tool = "closet"; s.editor.sheetDown = false; render(); }
       break;
     case "toolphoto":
-      if (s.editor) { s.editor.tool = "photo"; render(); }
-      break;
-    case "dellayer":
-      if (s.editor) {
-        s.editor.layers = s.editor.layers.filter(function (l) { return l.uid !== d.id; });
-        if (s.editor.selected === d.id) s.editor.selected = null;
-        drawLayers();
-      }
+      if (s.editor) { s.editor.tool = "photo"; s.editor.sheetDown = false; render(); }
       break;
     case "closecodi":
       if (s.editor && editorSnapshot(s.editor) !== s.editor.initial) {
@@ -2398,25 +2516,41 @@ document.addEventListener("click", function (e) {
     case "openset": {
       var sidx = +d.id, set = db.sets[sidx];
       if (!set) break;
-      var layers = (set.layout || []).filter(function (l) { return layerSrc(l); })
-        .map(function (l, i) {
-          return {
-            uid: l.uid || ("L" + sidx + "_" + i), itemId: l.itemId || null,
-            img: l.img || null, ratio: l.ratio || 1.15,
-            x: l.x, y: l.y, w: l.w, z: l.z || i + 1
-          };
-        });
-      if (!layers.length && set.ids.length) {
-        /* 배치가 없는 코디는 옷을 2열로 깔아 에디터에서 옮길 수 있게 한다 */
-        layers = set.ids.filter(function (id) { return find(id); }).map(function (id, i) {
-          return {
-            uid: "L" + sidx + "_" + i, itemId: id, img: null, ratio: 1.15,
-            x: i % 2 ? 52 : 2, y: 2 + Math.floor(i / 2) * 50, w: 46, z: i + 1
-          };
-        });
-      }
-      if (!layers.length && set.img) {
-        layers = [{ uid: "L" + sidx + "_img", itemId: null, img: set.img, ratio: 4 / 3, x: 4, y: 2, w: 92, z: 1 }];
+      var layers;
+      if (set.img) {
+        /* 불러온 코디: 실제 배치는 콜라주 사진(set.img) 안에만 있고
+           layout은 자리만 잡아둔 값이라, 그대로 열면 사진은 없고
+           옷만 흩어져 보인다. 콜라주를 캔버스에 꽉 차게 한 장으로 올린다.
+           옷 연결(ids)은 저장할 때 keepIds로 그대로 유지한다 */
+        var cr = set.ratio && isFinite(set.ratio) && set.ratio > 0 ? 1 / set.ratio : 4 / 3;
+        var cw = Math.min(100, 100 / (cr * 0.8)); /* 캔버스 4:5 안에 전체가 보이게 */
+        layers = [{
+          uid: "L" + sidx + "_img", itemId: null, img: set.img, ratio: cr,
+          x: (100 - cw) / 2, y: (100 - cw * cr * 0.8) / 2, w: cw, z: 1
+        }];
+      } else {
+        layers = normalizeLayout((set.layout || []).filter(function (l) { return layerSrc(l); })
+          .map(function (l, i) {
+            return {
+              uid: l.uid || ("L" + sidx + "_" + i), itemId: l.itemId || null,
+              img: l.img || null, ratio: l.ratio || 1.15,
+              x: l.x, y: l.y, w: l.w, z: l.z || i + 1
+            };
+          }));
+        if (!layers.length && set.ids.length) {
+          /* 배치가 없는 코디는 옷을 2열로 깔아 에디터에서 옮길 수 있게 한다.
+             벌수가 많으면 칸을 줄여 캔버스 밖으로 넘치지 않게 한다 */
+          var pickedIds = set.ids.filter(function (id) { return find(id); });
+          var rows = Math.max(1, Math.ceil(pickedIds.length / 2));
+          var cellW = Math.min(46, 96 / rows / (1.15 * 0.8));
+          layers = pickedIds.map(function (id, i) {
+            return {
+              uid: "L" + sidx + "_" + i, itemId: id, img: null, ratio: 1.15,
+              x: (i % 2 ? 50 : 0) + (50 - cellW) / 2,
+              y: 2 + Math.floor(i / 2) * (96 / rows), w: cellW, z: i + 1
+            };
+          });
+        }
       }
       var photos = [];
       layers.forEach(function (l) {
@@ -2426,6 +2560,8 @@ document.addEventListener("click", function (e) {
         tool: "closet", cat: "전체", sub: "", layers: layers, selected: null,
         zTop: layers.reduce(function (m, l) { return Math.max(m, l.z); }, 0),
         photos: photos, editIdx: sidx, editId: set.id,
+        collageImg: set.img || null,
+        keepIds: set.img ? set.ids.slice() : [],
         returnTo: s.page === "edit" ? "edit" : "codi"
       };
       s.editor.initial = editorSnapshot(s.editor);
@@ -2442,6 +2578,13 @@ document.addEventListener("click", function (e) {
       ed.layers.forEach(function (l) {
         if (l.itemId && !ids.includes(l.itemId)) ids.push(l.itemId);
       });
+      /* 불러온 코디 콜라주가 캔버스에 남아 있으면 원래 옷 연결도 유지한다.
+         콜라주를 지웠으면 캔버스에 올린 옷만 남는다 */
+      if (ed.collageImg && ed.layers.some(function (l) { return l.img === ed.collageImg; })) {
+        (ed.keepIds || []).forEach(function (id) {
+          if (find(id) && !ids.includes(id)) ids.push(id);
+        });
+      }
       var layout = ed.layers.map(function (l) {
         return {
           uid: l.uid, itemId: l.itemId, img: l.img, ratio: l.ratio,
