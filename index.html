@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-2000-1">
+<meta name="app-version" content="2026-12-29-2105-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -259,17 +259,13 @@
   .login-form .big{margin-top:10px}
   .login-note{margin-top:12px;font-size:13.5px;color:var(--sub);line-height:1.6;text-align:center}
   .login-note b{color:var(--ink2)}
-  .login-note.top{margin:0 0 14px}
-  /* 인증 코드 입력칸: 숫자 6자리를 크게, 자간을 벌려 가운데에 둔다.
-     letter-spacing만큼 text-indent를 줘야 마지막 숫자 뒤 여백 때문에
-     왼쪽으로 치우쳐 보이지 않는다 */
-  .login-code{
-    text-align:center;font-size:26px;font-weight:700;
-    letter-spacing:.35em;text-indent:.35em;padding:16px 14px;
-    font-variant-numeric:tabular-nums;
-  }
-  .login-form .row{margin-top:10px}
-  .login-form .row button{min-height:46px;font-weight:600;color:var(--ink2)}
+  .login-note.top{margin:26px 0 14px}
+  /* 메일 링크 붙여넣기 칸: 긴 주소가 들어가므로 글자를 조금 작게 둔다 */
+  .login-link{font-size:14px}
+  .login-link-form{margin-top:12px}
+  .login-or{margin-top:24px}
+  .login-row{margin-top:10px}
+  .login-row button{min-height:46px;font-weight:600;color:var(--ink2)}
   .empty{grid-column:1/-1;text-align:center;color:var(--sub);padding:52px 16px;line-height:1.7;font-size:14.5px}
   .grid .empty{border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
   .back{
@@ -780,10 +776,10 @@ var auth = {
   lastSync: null,
   loadedFor: null,             /* 서버 데이터를 이미 불러온 사용자 id */
   emailDraft: "",              /* 로그인 폼에 입력 중인 이메일 (다시 그려도 유지) */
-  sending: false,              /* 인증 코드 발송 중 */
-  sentTo: null,                /* 인증 코드를 보낸 이메일 (있으면 코드 입력 단계) */
-  codeDraft: "",               /* 입력 중인 인증 코드 (다시 그려도 유지) */
-  verifying: false             /* 인증 코드 확인 중 */
+  sending: false,              /* 로그인 링크 발송 중 */
+  sentTo: null,                /* 로그인 링크를 보낸 이메일 (있으면 붙여넣기 단계) */
+  linkDraft: "",               /* 붙여넣은 로그인 링크·코드 (다시 그려도 유지) */
+  verifying: false             /* 붙여넣은 링크 확인 중 */
 };
 var syncTimer = null, syncInFlight = false, syncQueued = false;
 var localSaveOk = true;        /* 마지막 localStorage 복사본 저장 결과 */
@@ -1781,43 +1777,47 @@ function fields(o) {
 }
 
 /* ---------- 로그인 화면 (로그인 전에는 이것만 보인다) ----------
-   메일 링크 방식은 홈 화면 앱에서 링크가 사파리로 열려 로그인이
-   따로 놀았다. 그래서 숫자 코드 입력 방식으로 바꿨다:
-   이메일 입력 → 코드 발송 → 메일로 온 6자리 코드를 이 화면에 입력.
-   메일에 코드가 보이려면 Supabase 이메일 템플릿에 {{ .Token }}이
-   들어가 있어야 한다 (링크만 있는 템플릿이면 코드가 안 보인다). */
+   메일 링크를 누르면 홈 화면 앱이 아니라 사파리에서 열려 로그인이
+   따로 놀았다. 그래서 메일 속 링크를 복사해 이 화면에 붙여넣으면
+   링크 속 token_hash를 뽑아 여기서 바로 로그인한다.
+   메일에 6자리 코드가 있는 경우 코드만 붙여넣어도 된다. */
+function loginLinkFormHTML(primary) {
+  return '<form class="login-form login-link-form" id="loginLinkForm">' +
+    '<input type="text" class="login-link" id="loginLink" placeholder="메일 링크 붙여넣기" ' +
+    'autocomplete="off" autocapitalize="none" spellcheck="false" ' +
+    'aria-label="메일로 온 로그인 링크 붙여넣기" value="' + esc(auth.linkDraft) + '">' +
+    '<button class="big' + (primary ? "" : " ghost") + '" type="submit" id="loginLinkBtn"' +
+    (sb && !auth.verifying && !auth.sending && auth.linkDraft.trim() ? "" : " disabled") + ">" +
+    (auth.verifying ? "확인 중…" : "붙여넣은 링크로 로그인") + "</button></form>";
+}
 function loginFormHTML() {
   if (auth.sentTo) {
-    /* 코드 입력 단계 */
-    return '<form class="login-form" id="loginCodeForm">' +
-      '<p class="login-note top"><b>메일함을 확인하세요.</b><br>' +
-      esc(auth.sentTo) + "로 6자리 인증 코드를 보냈어요.<br>" +
-      "코드를 아래에 입력하면 로그인돼요.</p>" +
-      '<input type="text" class="login-code" id="loginCode" placeholder="000000" ' +
-      'autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" ' +
-      'aria-label="인증 코드 6자리" value="' + esc(auth.codeDraft) + '">' +
-      '<button class="big" type="submit" id="loginCodeBtn"' +
-      (sb && !auth.verifying && !auth.sending && auth.codeDraft.length === 6 ? "" : " disabled") + ">" +
-      (auth.verifying ? "확인 중…" : "로그인") + "</button>" +
-      '<div class="row">' +
-      '<button type="button" data-act="resendcode"' +
+    /* 링크 발송 후: 메일 속 링크를 복사해 붙여넣는 단계 */
+    return '<p class="login-note top"><b>메일함을 확인하세요.</b><br>' +
+      esc(auth.sentTo) + "로 로그인 링크를 보냈어요.<br>" +
+      "메일 속 링크를 길게 눌러 복사한 뒤 아래에 붙여넣어 주세요.</p>" +
+      loginLinkFormHTML(true) +
+      '<div class="row login-row">' +
+      '<button type="button" data-act="resendlink"' +
       (sb && !auth.sending && !auth.verifying ? "" : " disabled") + ">" +
-      (auth.sending ? "보내는 중…" : "코드 다시 보내기") + "</button>" +
+      (auth.sending ? "보내는 중…" : "링크 다시 보내기") + "</button>" +
       '<button type="button" data-act="changeemail"' +
       (auth.verifying ? " disabled" : "") + ">이메일 바꾸기</button>" +
-      "</div></form>";
+      "</div>";
   }
   return '<form class="login-form" id="loginForm">' +
     '<input type="email" id="loginEmail" placeholder="이메일 주소" autocomplete="email" ' +
     'inputmode="email" autocapitalize="none" spellcheck="false" value="' + esc(auth.emailDraft) + '">' +
     '<button class="big" type="submit"' + (sb && !auth.sending ? "" : " disabled") + ">" +
-    (auth.sending ? "보내는 중…" : "인증 코드 보내기") +
+    (auth.sending ? "보내는 중…" : "로그인 링크 보내기") +
     "</button>" +
     '<p class="login-note">' +
     (auth.status === "offline"
       ? "저장 연결을 불러오지 못했어요.<br>새로고침해 주세요."
-      : "입력한 이메일로 6자리 인증 코드를 보내드려요.<br>비밀번호는 없어요.") +
-    "</p></form>";
+      : "입력한 이메일로 로그인 링크를 보내드려요.<br>비밀번호는 없어요.") +
+    "</p></form>" +
+    '<p class="login-note login-or">이미 메일을 받았으면, 메일 속 링크를 길게 눌러<br>복사한 뒤 아래에 붙여넣어 주세요.</p>' +
+    loginLinkFormHTML(false);
 }
 function loginPage() {
   return '<div class="login-wrap"><h1>옷장</h1>' +
@@ -2102,7 +2102,7 @@ var pages = {
       (u && avatar ? '<img src="' + esc(avatar) + '" alt="">' : person) + "</div><div>" +
       (u
         ? "<b>" + esc(name || u.email || "") + "</b><span>" +
-          esc(name ? (u.email || "") : "이메일 코드로 로그인됨") + "</span>"
+          esc(name ? (u.email || "") : "이메일 링크로 로그인됨") + "</span>"
         : "<b>로그인 안 됨</b><span>로그인하면 다른 기기에서도 같은 옷장을 볼 수 있어요</span>") +
       "</div></div>";
     h += '<div class="stats">' +
@@ -2985,16 +2985,13 @@ document.addEventListener("input", function (e) {
   var k = e.target.dataset && e.target.dataset.f;
   if (k && s.draft) s.draft[k] = e.target.value;
   if (e.target.id === "loginEmail") auth.emailDraft = e.target.value;
-  if (e.target.id === "loginCode") {
-    /* 숫자만 남기고 6자리까지. 다시 그리지 않고 버튼만 켜고 꺼서
-       입력 중인 칸의 포커스·키보드가 그대로 유지된다.
-       6자리가 차면 바로 확인까지 한다 */
-    var digits = e.target.value.replace(/\D/g, "").slice(0, 6);
-    if (digits !== e.target.value) e.target.value = digits;
-    auth.codeDraft = digits;
-    var codeBtn = $("#loginCodeBtn");
-    if (codeBtn) codeBtn.disabled = !(sb && !auth.verifying && !auth.sending && digits.length === 6);
-    if (digits.length === 6) verifyLoginCode();
+  if (e.target.id === "loginLink") {
+    /* 다시 그리지 않고 버튼만 켜고 꺼서 입력 중인 칸의 포커스가 유지된다.
+       6자리 코드를 직접 쳤으면 다 차는 순간 바로 확인까지 한다 */
+    auth.linkDraft = e.target.value;
+    var linkBtn = $("#loginLinkBtn");
+    if (linkBtn) linkBtn.disabled = !(sb && !auth.verifying && !auth.sending && e.target.value.trim());
+    if (/^\d{6}$/.test(e.target.value.trim())) verifyLoginLink();
   }
   if (e.target.id === "pinInput") s.pinDraft = e.target.value;
   if (e.target.classList && e.target.classList.contains("need-input")) {
@@ -3016,8 +3013,16 @@ document.addEventListener("change", function (e) {
   }
 });
 document.addEventListener("submit", function (e) {
-  if (e.target.id === "loginForm") { e.preventDefault(); sendLoginCode(false); }
-  if (e.target.id === "loginCodeForm") { e.preventDefault(); verifyLoginCode(); }
+  if (e.target.id === "loginForm") { e.preventDefault(); sendLoginLink(false); }
+  if (e.target.id === "loginLinkForm") { e.preventDefault(); verifyLoginLink(); }
+});
+document.addEventListener("paste", function (e) {
+  if (e.target.id !== "loginLink") return;
+  /* 붙여넣은 링크가 칸에 들어간 뒤 바로 로그인까지 한다 */
+  setTimeout(function () {
+    var input = $("#loginLink");
+    if (input && input.value.trim()) { auth.linkDraft = input.value; verifyLoginLink(); }
+  }, 0);
 });
 document.addEventListener("keydown", function (e) {
   if (e.key !== "Enter") return;
@@ -3714,13 +3719,12 @@ document.addEventListener("click", function (e) {
     case "logout":
       logout();
       break;
-    case "resendcode":
-      sendLoginCode(true);
+    case "resendlink":
+      sendLoginLink(true);
       break;
     case "changeemail":
-      /* 코드 입력 단계를 접고 이메일 입력으로 돌아간다 */
+      /* 붙여넣기 단계를 접고 이메일 입력으로 돌아간다 (붙여넣은 링크는 남겨 둔다) */
       auth.sentTo = null;
-      auth.codeDraft = "";
       render();
       var emailInput = $("#loginEmail");
       if (emailInput) emailInput.focus();
@@ -4240,13 +4244,11 @@ function loadRemote() {
       }
     });
 }
-/* 이메일 코드 로그인 1단계: 인증 코드를 메일로 보낸다.
-   signInWithOtp가 보내는 메일에 6자리 코드({{ .Token }})가 들어가
-   있어야 하고, 그건 Supabase 이메일 템플릿 설정이 정한다.
-   emailRedirectTo는 메일에 링크도 함께 있는 경우를 위한 것으로,
-   링크를 누르면 사파리에서라도 로그인되게 남겨 둔다.
-   코드 입력은 이 화면에서 하므로 홈 화면 앱에서도 그대로 동작한다 */
-function sendLoginCode(resend) {
+/* 로그인 1단계: 로그인 링크를 메일로 보낸다.
+   링크를 누르면 사파리에서 열리므로, 메일 속 링크를 복사해
+   이 화면에 붙여넣는 쪽이 홈 화면 앱에서도 그대로 동작한다.
+   emailRedirectTo는 링크를 눌렀을 때 사파리에서라도 로그인되게 남겨 둔다 */
+function sendLoginLink(resend) {
   if (!sb) { toast("저장 연결을 불러오지 못했어요. 새로고침해 주세요"); return; }
   if (auth.sending || auth.verifying) return;
   var input = $("#loginEmail");
@@ -4273,56 +4275,109 @@ function sendLoginCode(resend) {
         ? "메일 발송 제한에 걸렸어요. 잠시 뒤에 다시 시도해 주세요"
         : /invalid|validate/i.test(msg)
           ? "이메일 주소를 확인해 주세요"
-          : "인증 코드를 보내지 못했어요");
+          : "로그인 링크를 보내지 못했어요");
       render();
     } else {
       auth.sentTo = email;
-      auth.codeDraft = "";
-      toast(resend ? "인증 코드를 다시 보냈어요" : "인증 코드를 보냈어요");
+      toast(resend ? "로그인 링크를 다시 보냈어요" : "로그인 링크를 보냈어요");
       render();
-      var codeInput = $("#loginCode");
-      if (codeInput) codeInput.focus();
+      var linkInput = $("#loginLink");
+      if (linkInput) linkInput.focus();
     }
   }).catch(function (err) {
     auth.sending = false;
     console.error(err);
-    toast("인증 코드를 보내지 못했어요");
+    toast("로그인 링크를 보내지 못했어요");
     render();
   });
 }
-/* 이메일 코드 로그인 2단계: 메일로 온 6자리 코드를 확인해 로그인한다.
+/* 붙여넣은 내용에서 로그인에 쓸 값을 뽑는다.
+   - 메일 속 링크 전체: 주소의 token_hash(또는 token) 값
+   - 링크를 눌러 열린 주소 전체: # 뒤의 access_token·refresh_token
+   - 6자리 숫자만: 인증 코드
+   - token_hash 값만 복사한 경우도 받아 준다 */
+function parseLoginPaste(text) {
+  var t = String(text || "").trim();
+  if (!t) return null;
+  if (/^\d{6}$/.test(t)) return { code: t };
+  var urlMatch = t.match(/https?:\/\/[^\s"'<>]+/);
+  var urlText = urlMatch ? urlMatch[0] : t;
+  try {
+    var u = new URL(urlText);
+    var hash = new URLSearchParams((u.hash || "").replace(/^#/, ""));
+    if (hash.get("access_token") && hash.get("refresh_token")) {
+      return { accessToken: hash.get("access_token"), refreshToken: hash.get("refresh_token") };
+    }
+    var th = u.searchParams.get("token_hash") || u.searchParams.get("token");
+    if (th) return { tokenHash: th, type: u.searchParams.get("type") || "" };
+  } catch (e) { /* 주소로 못 읽으면 아래 정규식으로 한 번 더 찾는다 */ }
+  var m = t.match(/token_hash=([^&\s"'<>]+)/) || t.match(/[?&]token=([^&\s"'<>]+)/);
+  if (m) {
+    var typeMatch = t.match(/[?&]type=([a-z_]+)/);
+    var value = m[1];
+    try { value = decodeURIComponent(value); } catch (e) { /* 그대로 쓴다 */ }
+    return { tokenHash: value, type: typeMatch ? typeMatch[1] : "" };
+  }
+  if (/^[A-Za-z0-9_-]{20,}$/.test(t)) return { tokenHash: t, type: "" };
+  return null;
+}
+/* 로그인 2단계: 붙여넣은 링크 속 token_hash로 로그인한다.
    성공하면 onAuthStateChange가 받아 서버 데이터를 불러온다 */
-function verifyLoginCode() {
+function verifyLoginLink() {
   if (!sb) { toast("저장 연결을 불러오지 못했어요. 새로고침해 주세요"); return; }
-  if (auth.verifying || auth.sending || !auth.sentTo) return;
-  var input = $("#loginCode");
-  var code = (input ? input.value : auth.codeDraft).replace(/\D/g, "");
-  if (!/^\d{6}$/.test(code)) {
-    toast("6자리 코드를 입력해 주세요");
+  if (auth.verifying || auth.sending) return;
+  var input = $("#loginLink");
+  var text = (input ? input.value : auth.linkDraft).trim();
+  var parsed = parseLoginPaste(text);
+  if (!parsed) {
+    toast("메일 속 링크 전체를 복사해 붙여넣어 주세요");
     if (input) input.focus();
     return;
   }
-  auth.codeDraft = code;
+  if (parsed.code) {
+    var email = (auth.sentTo || auth.emailDraft || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast("코드로 로그인하려면 먼저 이메일 주소를 입력해 주세요");
+      var emailInput = $("#loginEmail");
+      if (emailInput) emailInput.focus();
+      return;
+    }
+    parsed.email = email;
+  }
+  auth.linkDraft = text;
   auth.verifying = true;
   render();
-  sb.auth.verifyOtp({
-    email: auth.sentTo,
-    token: code,
-    type: "email"
-  }).then(function (res) {
+  var attempt;
+  if (parsed.code) {
+    attempt = sb.auth.verifyOtp({ email: parsed.email, token: parsed.code, type: "email" });
+  } else if (parsed.accessToken) {
+    attempt = sb.auth.setSession({
+      access_token: parsed.accessToken, refresh_token: parsed.refreshToken
+    });
+  } else {
+    attempt = sb.auth.verifyOtp({ token_hash: parsed.tokenHash, type: "email" })
+      .then(function (res) {
+        /* 링크에 적힌 종류(magiclink 등)가 다르면 그 종류로 한 번 더 확인한다 */
+        var types = ["signup", "invite", "magiclink", "recovery", "email_change"];
+        if (res.error && types.indexOf(parsed.type) >= 0) {
+          return sb.auth.verifyOtp({ token_hash: parsed.tokenHash, type: parsed.type });
+        }
+        return res;
+      });
+  }
+  attempt.then(function (res) {
     auth.verifying = false;
     if (res.error) {
       console.error(res.error);
       var msg = String(res.error.message || "");
       toast(/expired/i.test(msg)
-        ? "코드가 만료됐어요. 코드를 다시 받아 주세요"
-        : "코드가 맞지 않아요. 다시 확인해 주세요");
-      auth.codeDraft = "";
+        ? "링크가 만료됐어요. 로그인 링크를 다시 받아 주세요"
+        : "링크가 맞지 않아요. 메일 속 링크 전체를 복사해 붙여넣어 주세요");
       render();
-      var codeInput = $("#loginCode");
-      if (codeInput) codeInput.focus();
+      var linkInput = $("#loginLink");
+      if (linkInput) { linkInput.focus(); linkInput.select(); }
     } else {
-      auth.codeDraft = "";
+      auth.linkDraft = "";
       auth.sentTo = null;
       toast("로그인했어요");
       render();
@@ -4331,10 +4386,9 @@ function verifyLoginCode() {
     auth.verifying = false;
     console.error(err);
     toast("로그인하지 못했어요. 다시 시도해 주세요");
-    auth.codeDraft = "";
     render();
-    var codeInput = $("#loginCode");
-    if (codeInput) codeInput.focus();
+    var linkInput = $("#loginLink");
+    if (linkInput) { linkInput.focus(); linkInput.select(); }
   });
 }
 function logout() {
@@ -4357,7 +4411,7 @@ function initSupabase() {
         auth.sentTo = null;
         auth.sending = false;
         auth.verifying = false;
-        auth.codeDraft = "";
+        auth.linkDraft = "";
         if (changed || auth.loadedFor !== user.id) { render(); loadRemote(); }
         else render();
       } else {
@@ -4365,7 +4419,7 @@ function initSupabase() {
         auth.sentTo = null;
         auth.sending = false;
         auth.verifying = false;
-        auth.codeDraft = "";
+        auth.linkDraft = "";
         auth.loadedFor = null;
         auth.lastSync = null;
         db = normalizeDb(null);
