@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1942-1">
+<meta name="app-version" content="2026-12-29-1945-1">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -776,12 +776,32 @@ var auth = {
   sentTo: null                 /* 로그인 링크를 보낸 이메일 */
 };
 var syncTimer = null, syncInFlight = false, syncQueued = false;
+var localSaveOk = true;        /* 마지막 localStorage 복사본 저장 결과 */
+var unsavedChanges = false;    /* 서버에 아직 확정 저장되지 않은 변경이 있는가 */
+var saveWarned = false;        /* 같은 저장 실패로 토스트를 반복하지 않기 위함 */
 var pendingImport = null;      /* 불러오기 확인을 기다리는 데이터 */
 var pendingPin = "";           /* ?pin= 으로 들어온 핀 링크 (로그인 후 처리) */
 var pinStarted = false;
 try { pendingPin = new URLSearchParams(window.location.search).get("pin") || ""; }
 catch (e) { pendingPin = ""; }
 var importStamp = 0;           /* 불러오기가 서버 로드보다 늦게 끝나도 덮어쓰지 않게 */
+/* 사진 base64까지 통째로 넣으면 옷이 수십 벌만 돼도 localStorage 한도
+   (약 5MB)를 넘겨 저장 공간 부족 경고가 뜬다. 진짜 저장소는 서버
+   (Supabase)이고 이 기기 복사본은 로그인 전에는 읽지도 않으므로,
+   큰 dataURL은 빼고 가벼운 복사본만 남긴다. 여기서 실패해도
+   경고는 띄우지 않는다 — 서버 저장이 됐는지가 기준이다 (save 참고) */
+function stripLargeData(value) {
+  if (typeof value === "string") {
+    return value.length > 4096 && value.indexOf("data:") === 0 ? "" : value;
+  }
+  if (Array.isArray(value)) return value.map(stripLargeData);
+  if (value && typeof value === "object") {
+    var out = {};
+    Object.keys(value).forEach(function (k) { out[k] = stripLargeData(value[k]); });
+    return out;
+  }
+  return value;
+}
 var Store = {
   KEY: "closet",
   load: function () {
@@ -791,12 +811,19 @@ var Store = {
     } catch (e) { return null; }
   },
   save: function (data) {
+    var text;
+    try { text = JSON.stringify(stripLargeData(data)); }
+    catch (e) { return false; }
     try {
-      localStorage.setItem(this.KEY, JSON.stringify(data));
+      localStorage.setItem(this.KEY, text);
       return true;
     } catch (e) {
-      toast("저장 공간이 부족해요. 새로고침하면 방금 내용이 사라질 수 있어요");
-      return false;
+      /* 예전의 큰 복사본이 공간을 차지하고 있을 수 있어 지우고 한 번 더 */
+      try {
+        localStorage.removeItem(this.KEY);
+        localStorage.setItem(this.KEY, text);
+        return true;
+      } catch (e2) { return false; }
     }
   }
 };
@@ -1301,10 +1328,23 @@ function migrateItem(i, idx) {
   delete o.fit; delete o.pattern; delete o.material;
   return o;
 }
+/* 저장 실패 경고는 한 번만. 서버 저장이 성공하면 다시 초기화된다 */
+function warnSaveFailed(msg) {
+  if (saveWarned) return;
+  saveWarned = true;
+  toast(msg);
+}
+/* 서버(Supabase) 저장이 기준이다. 이 기기 복사본(localStorage)은
+   사진 없는 가벼운 사본이라 실패해도 경고하지 않고, 서버 저장까지
+   실패했을 때만 syncNow에서 경고한다 */
 function save() {
-  var ok = Store.save(db);
-  scheduleSync(); /* 로그인 상태면 서버에도 자동 저장 (디바운스) */
-  return ok;
+  unsavedChanges = true;
+  var serverWillSave = scheduleSync(); /* 로그인 상태면 서버에 자동 저장 (디바운스) */
+  localSaveOk = Store.save(db);
+  if (!serverWillSave && !localSaveOk) {
+    warnSaveFailed("저장 공간이 부족해요. 새로고침하면 방금 내용이 사라질 수 있어요");
+  }
+  return serverWillSave || localSaveOk;
 }
 
 var s = {
@@ -2689,8 +2729,29 @@ function loadImage(src) {
     im.src = src;
   });
 }
+/* 캔버스를 dataURL로. 결과가 maxChars를 넘으면 품질을 낮추고,
+   그래도 크면 크기를 줄여 한 장이 저장 공간을 잡아먹지 않게 한다.
+   maxChars가 0이면 제한 없음 (저장하지 않는 중간 단계용) */
+function encodeCanvas(c, quality, maxChars) {
+  var q = quality || 0.82;
+  var limit = maxChars == null ? 240000 : maxChars;
+  var out = c.toDataURL("image/webp", q);
+  while (limit > 0 && out.length > limit && q > 0.5) {
+    q = Math.max(0.5, Math.round((q - 0.12) * 100) / 100);
+    out = c.toDataURL("image/webp", q);
+  }
+  while (limit > 0 && out.length > limit && Math.max(c.width, c.height) > 240) {
+    var smaller = document.createElement("canvas");
+    smaller.width = Math.max(1, Math.round(c.width * 0.8));
+    smaller.height = Math.max(1, Math.round(c.height * 0.8));
+    smaller.getContext("2d").drawImage(c, 0, 0, smaller.width, smaller.height);
+    c = smaller;
+    out = c.toDataURL("image/webp", q);
+  }
+  return out;
+}
 /* 사진을 maxPx 이하로 줄여 dataURL로 만든다. 입력은 파일·Blob·dataURL 모두 가능 */
-function shrink(file, maxPx, quality) {
+function shrink(file, maxPx, quality, maxChars) {
   var isDataUrl = typeof file === "string";
   var url = isDataUrl ? file : URL.createObjectURL(file);
   return loadImage(url).then(function (im) {
@@ -2700,7 +2761,7 @@ function shrink(file, maxPx, quality) {
     c.height = Math.max(1, Math.round(im.height * r));
     c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
     if (!isDataUrl) URL.revokeObjectURL(url);
-    return c.toDataURL("image/webp", quality || 0.85);
+    return encodeCanvas(c, quality, maxChars);
   });
 }
 /* AI 배경 제거 (@imgly/background-removal).
@@ -2727,10 +2788,10 @@ function aiRemoveBg(input) {
     });
   })
     /* 큰 화면에서 투명도를 다듬은 뒤 최종 크기로 줄여야 가장자리가 부드럽다 */
-    .then(function (out) { return shrink(out, 900, 0.92); })
+    .then(function (out) { return shrink(out, 900, 0.92, 0); })
     .then(hardenAlpha)
     .then(trimTransparent)
-    .then(function (cut) { return shrink(cut, 560, 0.9); });
+    .then(function (cut) { return shrink(cut, 480, 0.84, 200000); });
 }
 /* 모델이 옷 안쪽을 반투명하게 남기면 밝은 배경 위에서 옷 색이 날아간 것처럼
    보인다. 어느 정도 이상 옷으로 판단된 픽셀은 완전히 불투명하게 굳히고,
@@ -2792,7 +2853,7 @@ $("#file").addEventListener("change", function (e) {
   if (s.fileMode === "codi-photo") {
     if (!s.editor) return;
     Promise.all(files.map(function (file) {
-      return shrink(file, 800).then(function (img) {
+      return shrink(file, 640, 0.82).then(function (img) {
         return loadImage(img).then(function (im) {
           return { img: img, ratio: im.height / im.width };
         }).catch(function () { return { img: img, ratio: 1 }; });
@@ -2811,7 +2872,7 @@ $("#file").addEventListener("change", function (e) {
     return;
   }
   if (s.fileMode === "check") {
-    shrink(f, 900).then(function (img) {
+    shrink(f, 720, 0.82).then(function (img) {
       if (s.checkPhotoIdx != null && db.checks[s.checkPhotoIdx]) {
         /* 상세에서 사진만 교체: 자리는 그대로 두고 바로 저장 */
         db.checks[s.checkPhotoIdx].img = img;
@@ -2842,11 +2903,11 @@ $("#file").addEventListener("change", function (e) {
   s.page = "edit";
   s.busy = "배경 지우는 중… 정확 모드라 처음엔 오래 걸려요";
   render();
-  shrink(f, 560).then(function (img) {
+  shrink(f, 480, 0.82, 200000).then(function (img) {
     o.origImg = img;
     /* 다시 배경을 지울 때 쓸 고해상도 원본은 메모리에만 둔다 (저장 안 함).
-       560px로 줄인 사진으로 다시 지우면 회색 옷 경계가 뭉개져 품질이 떨어진다 */
-    return shrink(f, 1280, 0.92).then(function (hi) { o.hiImg = hi; })
+       480px로 줄인 사진으로 다시 지우면 회색 옷 경계가 뭉개져 품질이 떨어진다 */
+    return shrink(f, 1280, 0.92, 0).then(function (hi) { o.hiImg = hi; })
       .catch(function () { /* 고해상도를 못 만들어도 배경 제거는 계속한다 */ });
   }).then(function () {
     return aiRemoveBg(f).then(function (cut) {
@@ -3026,7 +3087,8 @@ function confirmModal() {
     s.cat = "전체"; s.sub = "";
     s.page = "closet"; /* 불러온 옷이 바로 보이게 옷장으로 이동 */
     window.scrollTo(0, 0);
-    Store.save(db);
+    unsavedChanges = true;
+    localSaveOk = Store.save(db);
     if (auth.user) auth.loadedFor = auth.user.id;
     syncNow();
     toast("데이터를 불러왔어요");
@@ -3774,12 +3836,12 @@ function canvasDataUrl(url) {
     im.crossOrigin = "anonymous";
     im.onload = function () {
       try {
-        var r = Math.min(1, 900 / Math.max(im.width, im.height));
+        var r = Math.min(1, 720 / Math.max(im.width, im.height));
         var c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(im.width * r));
         c.height = Math.max(1, Math.round(im.height * r));
         c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-        ok(c.toDataURL("image/webp", 0.85));
+        ok(encodeCanvas(c, 0.82));
       } catch (e) { no(e); }
     };
     im.onerror = no;
@@ -3794,7 +3856,7 @@ function imageToDataUrl(url) {
     })
     .then(function (blob) {
       if (blob.type && blob.type.indexOf("image") !== 0) throw new Error("not image");
-      return shrink(blob, 900);
+      return shrink(blob, 720, 0.82);
     })
     .catch(function () { return canvasDataUrl(url); })
     .catch(function () { return url; });
@@ -4047,11 +4109,25 @@ function isMissingTable(err) {
   var msg = String(err.message || "") + " " + String(err.code || "");
   return /closet_data|42P01|PGRST205|schema cache|does not exist/i.test(msg);
 }
+/* 서버 저장을 예약했으면 true. save()가 경고 여부를 가르는 데 쓴다 */
 function scheduleSync() {
-  if (!sb || !auth.user || auth.loadedFor !== auth.user.id) return;
+  if (!sb || !auth.user || auth.loadedFor !== auth.user.id) return false;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(syncNow, 800);
+  syncTimer = setTimeout(function () { syncTimer = null; syncNow(); }, 800);
+  return true;
 }
+/* 화면을 떠나기 전에 예약된 서버 저장을 바로 보낸다.
+   이 기기 복사본에는 사진이 없어 서버 저장이 끝나야 안전하다 */
+function flushSync() {
+  if (!syncTimer) return;
+  clearTimeout(syncTimer);
+  syncTimer = null;
+  syncNow();
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "hidden") flushSync();
+});
+window.addEventListener("pagehide", flushSync);
 function syncNow() {
   if (!sb || !auth.user) return Promise.resolve();
   if (syncInFlight) { syncQueued = true; return Promise.resolve(); }
@@ -4066,11 +4142,19 @@ function syncNow() {
     syncInFlight = false;
     if (res.error) throw res.error;
     auth.lastSync = new Date();
+    /* 서버 저장이 됐으면 이 기기 복사본이 실패했어도 경고하지 않는다.
+       뒤에 예약된 저장이 있으면 그쪽이 끝날 때까지 미저장 상태로 둔다 */
+    if (!syncQueued) unsavedChanges = false;
+    saveWarned = false;
     if (auth.user && auth.user.id === uid) setStatus("synced");
   }).catch(function (err) {
     syncInFlight = false;
     console.error(err);
     if (auth.user && auth.user.id === uid) setStatus(isMissingTable(err) ? "notable" : "error");
+    /* 뒤에 예약된 저장이 있으면 그 결과로 판단하고, 없으면 지금 경고한다 */
+    if (unsavedChanges && !syncQueued) {
+      warnSaveFailed("서버 저장에 실패했어요. 새로고침하면 방금 내용이 사라질 수 있어요");
+    }
   }).then(function () {
     if (syncQueued) { syncQueued = false; scheduleSync(); }
   });
@@ -4093,7 +4177,9 @@ function loadRemote() {
         render();
       } else if (remote) {
         db = normalizeDb(remote);
-        Store.save(db);
+        /* 사진 없는 가벼운 복사본만 남긴다. 실패해도 서버 데이터가
+           기준이라 경고하지 않는다 (예전 큰 복사본도 이때 교체된다) */
+        localSaveOk = Store.save(db);
         auth.lastSync = res.data.updated_at ? new Date(res.data.updated_at) : new Date();
         setStatus("synced");
         render();
