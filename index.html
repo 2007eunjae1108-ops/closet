@@ -8,7 +8,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="2026-12-29-1802">
+<meta name="app-version" content="2026-12-29-1811">
 <script>
 /* 새 버전 자동 확인: 자기 자신을 캐시 우회로 한 번 받아 app-version을 비교하고,
    더 새 버전이면 쿼리를 붙여 자동으로 다시 연다. 새로고침만으로 최신 화면이 뜬다. */
@@ -182,6 +182,27 @@
   .chips.scroll::-webkit-scrollbar,.subs::-webkit-scrollbar{display:none}
   .chips.scroll{margin-bottom:2px;padding-bottom:2px}
   .chips.scroll button{flex:none}
+  /* 옷 상세 편집 폼: 분류·중분류·특징 태그는 한 줄 가로 스크롤,
+     색·넥라인은 두 줄 가로 스크롤. render()가 스크롤 위치를 기억해서
+     칩을 눌러 다시 그려도 보던 자리에서 이어진다 */
+  .chips.scroll.field{margin-bottom:9px}
+  .chips.scroll.field,.chips.scroll2,.tags.scroll{
+    position:relative;overscroll-behavior-x:contain;
+  }
+  .chips.scroll2{
+    display:block;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .chips.scroll2::-webkit-scrollbar{display:none}
+  .chip-row{display:flex;gap:7px;width:max-content}
+  .chip-row + .chip-row{margin-top:7px}
+  .chip-row button{flex:none}
+  .tags.scroll{
+    flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .tags.scroll::-webkit-scrollbar{display:none}
+  .tags.scroll .tag{flex:none;white-space:nowrap}
   .subs{display:flex;align-items:center;margin:6px 0 2px}
   .subs button{
     background:none;border-radius:0;position:relative;padding:8px 12px;min-height:38px;flex:none;
@@ -325,13 +346,15 @@
     color:#d2d2d2;overflow:hidden;
   }
   .slot-pic>img{width:100%;height:100%;object-fit:contain;padding:3px;display:block}
-  .slot-pic svg{width:34px;height:34px;display:block}
+  /* 실루엣(직계 svg)만 크게. + 아이콘 svg까지 키우면 동그라미 밖으로 깨져 보인다 */
+  .slot-pic>svg{width:34px;height:34px;display:block}
   .check-slot.missing .slot-pic>img{opacity:.45;filter:grayscale(1)}
   .slot-plus{
     position:absolute;right:4px;bottom:4px;width:20px;height:20px;border-radius:50%;
     background:#fff;border:1px solid var(--line);color:var(--sub);
     display:grid;place-items:center;line-height:0;
   }
+  .slot-plus .plus-icon{width:11px;height:11px}
   .slot-text{flex:1;min-width:0}
   .slot-text b{display:block;font-size:14.5px}
   .slot-text span{
@@ -343,20 +366,20 @@
   .check-slots[data-count="4"] .check-slot-wrap{min-height:86px}
   .check-slots[data-count="4"] .slot-figure{width:62px}
   .check-slots[data-count="4"] .slot-pic{width:44px;height:48px}
-  .check-slots[data-count="4"] .slot-pic svg{width:36px;height:36px}
+  .check-slots[data-count="4"] .slot-pic>svg{width:36px;height:36px}
   .check-slots[data-count="3"] .check-slot-wrap{min-height:98px}
   .check-slots[data-count="3"] .slot-figure{width:66px}
   .check-slots[data-count="3"] .slot-pic{width:48px;height:54px}
-  .check-slots[data-count="3"] .slot-pic svg{width:40px;height:40px}
+  .check-slots[data-count="3"] .slot-pic>svg{width:40px;height:40px}
   .check-slots[data-count="2"] .check-slot-wrap{min-height:112px}
   .check-slots[data-count="2"] .slot-figure{width:70px}
   .check-slots[data-count="2"] .slot-pic{width:52px;height:60px}
-  .check-slots[data-count="2"] .slot-pic svg{width:44px;height:44px}
+  .check-slots[data-count="2"] .slot-pic>svg{width:44px;height:44px}
   .check-slots[data-count="2"] .slot-name{font-size:11.5px}
   .check-slots[data-count="1"] .check-slot-wrap{min-height:128px}
   .check-slots[data-count="1"] .slot-figure{width:76px}
   .check-slots[data-count="1"] .slot-pic{width:56px;height:66px}
-  .check-slots[data-count="1"] .slot-pic svg{width:48px;height:48px}
+  .check-slots[data-count="1"] .slot-pic>svg{width:48px;height:48px}
   .check-slots[data-count="1"] .slot-name{font-size:12px}
   .check-slots[data-count="2"] .slot-text b,
   .check-slots[data-count="1"] .slot-text b{font-size:15px}
@@ -713,7 +736,7 @@ var COLORS = [
   ["보라", "#9a86bd"], ["실버", "#c0c0c0"], ["기타", "#d5d5d5"]
 ];
 var NECKLINES = ["라운드넥", "U넥", "보트넥", "V넥", "깊은 V넥", "스퀘어넥", "셔츠 칼라", "수트 칼라", "목넥", "터틀넥", "얇은 스트랩", "두꺼운 스트랩", "오프숄더", "홀터넥", "기타"];
-var SLEEVES = ["민소매", "캡소매", "반소매", "7부 소매", "긴소매"];
+var SLEEVES = ["민소매", "반소매", "7부 소매", "긴소매"];
 var LENGTHS = ["크롭", "허리", "엉덩이", "미니", "무릎", "미디", "롱", "반바지", "긴바지"];
 var SEASONS = ["봄", "여름", "가을", "겨울", "간절기"];
 
@@ -958,9 +981,10 @@ function migrateSet(x, idx) {
 var db = normalizeDb(null);
 /* 옷 한 벌을 사이트 형식으로 맞춘다.
    데이터 파일(에이클로젯 가져오기)은 season·color·neckline이 배열이고
-   fit·pattern·material 칸이 따로 있는데, 사이트 칩은 color·neckline이
-   값 하나, 계절은 seasons 배열이다. 배열 첫 값을 칩 값으로 쓰고,
-   나머지와 fit·pattern·material은 특징 태그로 옮겨 잃지 않게 한다.
+   fit·pattern·material 칸이 따로 있다. 사이트에서 색은 여러 개 고를 수
+   있어 color 배열로 저장하고(옛 단일 문자열도 배열로 바꿔 읽는다),
+   neckline은 값 하나, 계절은 seasons 배열이다. neckline 등 배열의
+   두 번째 값부터와 fit·pattern·material은 특징 태그로 옮겨 잃지 않게 한다.
    변환한 칸은 지우므로 다시 불러와도 태그가 불어나지 않는다 */
 function strList(v) {
   if (Array.isArray(v)) return v.map(String).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -970,7 +994,7 @@ function strList(v) {
 function migrateItem(i, idx) {
   var o = Object.assign({
     name: "", brand: "", cat: "기타", sub: "", img: "",
-    color: "", neckline: "", sleeve: "", length: "",
+    color: [], neckline: "", sleeve: "", length: "",
     seasons: [], features: []
   }, i);
   o.id = String(i.id != null && i.id !== "" ? i.id : "cl_import_" + idx);
@@ -984,8 +1008,10 @@ function migrateItem(i, idx) {
   function addTags(list) {
     list.forEach(function (v) { if (!features.includes(v)) features.push(v); });
   }
+  /* 색은 배열 그대로 (옛 단일 문자열도 한 개짜리 배열로). 중복은 뺀다 */
+  o.color = strList(i.color).filter(function (v, n, a) { return a.indexOf(v) === n; });
   /* 배열 → 칩 값 하나. 두 번째 값부터는 태그로 남긴다 */
-  ["color", "neckline", "sleeve", "length"].forEach(function (k) {
+  ["neckline", "sleeve", "length"].forEach(function (k) {
     var vals = strList(i[k]);
     o[k] = vals[0] || "";
     addTags(vals.slice(1));
@@ -1049,7 +1075,8 @@ function chip(k, v, cur, n) {
     esc(v) + (n == null ? "" : "<sup>" + n + "</sup>") + "</button>";
 }
 function detailMeta(i) {
-  return [i.color, i.neckline, i.sleeve, i.length].filter(Boolean).join(" · ");
+  var colors = Array.isArray(i.color) ? i.color.join(", ") : i.color;
+  return [colors, i.neckline, i.sleeve, i.length].filter(Boolean).join(" · ");
 }
 /* 지금 자리 시트로 편집 중인 체크 (상세 기록 또는 새 체크) */
 function activeCheck() {
@@ -1295,33 +1322,50 @@ function setTile(x, idx) {
 }
 
 /* ---------- 옷 세부정보 폼 ---------- */
-function chipGroup(title, key, values, current) {
+/* 칩 목록을 두 줄로 나눠 가로 스크롤 상자에 넣는다 (앞 절반이 윗줄) */
+function twoRowChips(list) {
+  var half = Math.ceil(list.length / 2);
+  return '<div class="chip-row">' + list.slice(0, half).join("") + "</div>" +
+    '<div class="chip-row">' + list.slice(half).join("") + "</div>";
+}
+function chipGroup(title, key, values, current, rows) {
+  var list = values.map(function (v) { return chip(key, v, current); });
+  if (rows === 2) {
+    return "<h3>" + title + '<span class="opt">선택</span></h3>' +
+      '<div class="chips scroll2" data-scroll-key="' + key + '">' +
+      twoRowChips(list) + "</div>";
+  }
   return "<h3>" + title + '<span class="opt">선택</span></h3><div class="chips">' +
-    values.map(function (v) { return chip(key, v, current); }).join("") + "</div>";
+    list.join("") + "</div>";
 }
 function fields(o) {
-  var h = "<h3>분류</h3><div class=\"chips\">" +
+  /* 분류(대분류)·중분류는 각각 한 줄 가로 스크롤 */
+  var h = '<h3>분류</h3><div class="chips scroll field" data-scroll-key="fcat">' +
     Object.keys(db.subs).map(function (c) { return chip("fcat", c, o.cat); }).join("") + "</div>";
-  h += '<div class="chips">' +
+  h += '<div class="chips scroll field" data-scroll-key="fsub-' + esc(o.cat) + '">' +
     (db.subs[o.cat] || []).map(function (v) { return chip("fsub", v, o.sub); }).join("") +
     '<button class="addchip" data-act="newsub">' + plusIcon(12, 2.2) +
     "<span>추가</span></button></div>";
   h += '<h3>이름<span class="opt">안 써도 돼요</span></h3>' +
     '<input type="text" data-f="name" value="' + esc(o.name) + '" placeholder="예: 검정 반팔 니트">';
 
-  h += "<h3>색<span class=\"opt\">선택</span></h3><div class=\"chips\">" +
-    COLORS.map(function (c) {
-      return '<button data-k="fcolor" data-v="' + c[0] + '" class="' + (o.color === c[0] ? "on" : "") + '">' +
+  /* 색은 두 줄 가로 스크롤 + 여러 개 선택 가능 */
+  var colors = Array.isArray(o.color) ? o.color : (o.color ? [o.color] : []);
+  h += '<h3>색<span class="opt">여러 개 선택 가능</span></h3>' +
+    '<div class="chips scroll2" data-scroll-key="fcolor">' +
+    twoRowChips(COLORS.map(function (c) {
+      return '<button data-k="fcolor" data-v="' + c[0] + '" aria-pressed="' +
+        colors.includes(c[0]) + '" class="' + (colors.includes(c[0]) ? "on" : "") + '">' +
         '<span class="dot" style="background:' + c[1] + '"></span>' + c[0] + "</button>";
-    }).join("") + "</div>";
+    })) + "</div>";
 
-  h += chipGroup("넥라인", "fneck", NECKLINES, o.neckline);
+  h += chipGroup("넥라인", "fneck", NECKLINES, o.neckline, 2);
   h += chipGroup("소매 길이", "fsleeve", SLEEVES, o.sleeve);
   h += chipGroup("길이", "flength", LENGTHS, o.length);
 
   h += "<h3>특징<span class=\"opt\">자유 태그</span></h3>";
   if (o.features.length) {
-    h += '<div class="tags">' + o.features.map(function (f, idx) {
+    h += '<div class="tags scroll" data-scroll-key="ftags">' + o.features.map(function (f, idx) {
       return '<span class="tag">' + esc(f) +
         '<button data-act="deltag" data-id="' + idx + '" aria-label="' + esc(f) + ' 태그 삭제">×</button></span>';
     }).join("") + "</div>";
@@ -2016,6 +2060,12 @@ function renderModal() {
   if (inp) inp.focus();
 }
 function render() {
+  /* 가로 스크롤 칩 상자(옷 상세 편집 폼)의 위치를 기억해 둔다.
+     칩을 눌러 화면을 다시 그려도 스크롤이 처음으로 튀지 않게 한다 */
+  var scrollPos = {};
+  document.querySelectorAll("#app [data-scroll-key]").forEach(function (el) {
+    scrollPos[el.dataset.scrollKey] = el.scrollLeft;
+  });
   /* 로그인 전에는 로그인 화면만. 옷·코디·마이 어느 것도 보여주지 않는다 */
   if (!auth.user) {
     document.body.dataset.page = "login";
@@ -2037,6 +2087,16 @@ function render() {
   }
   document.body.dataset.page = s.page;
   $("#app").innerHTML = pages[s.page]();
+  document.querySelectorAll("#app [data-scroll-key]").forEach(function (el) {
+    var key = el.dataset.scrollKey;
+    if (key in scrollPos) { el.scrollLeft = scrollPos[key]; return; }
+    /* 처음 뜨는 상자는 고른 칩이 보이도록 그 자리로 스크롤해 둔다 */
+    var on = el.querySelector("button.on");
+    if (on) {
+      el.scrollLeft = Math.max(0,
+        on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2);
+    }
+  });
   renderNav();
   renderModal();
   if (s.page === "pick") bindEditor();
@@ -2155,7 +2215,7 @@ $("#file").addEventListener("change", function (e) {
   var o = s.draft = {
     id: String(Date.now()), cat: s.cat === "전체" ? "상의" : s.cat, sub: s.sub || "",
     img: "", origImg: "", bgRemoved: false, created: today(),
-    name: "", brand: "", color: "", neckline: "", sleeve: "", length: "",
+    name: "", brand: "", color: [], neckline: "", sleeve: "", length: "",
     seasons: [], features: []
   };
   s.page = "edit";
@@ -2389,7 +2449,12 @@ document.addEventListener("click", function (e) {
       s.modal.sub = s.modal.sub === d.v ? "" : d.v;
     else if (o && d.k === "fcat") { o.cat = d.v; o.sub = ""; }
     else if (o && d.k === "fsub") o.sub = o.sub === d.v ? "" : d.v;
-    else if (o && d.k === "fcolor") o.color = o.color === d.v ? "" : d.v;
+    else if (o && d.k === "fcolor") {
+      if (!Array.isArray(o.color)) o.color = o.color ? [o.color] : [];
+      o.color = o.color.includes(d.v)
+        ? o.color.filter(function (x) { return x !== d.v; })
+        : o.color.concat(d.v);
+    }
     else if (o && d.k === "fneck") o.neckline = o.neckline === d.v ? "" : d.v;
     else if (o && d.k === "fsleeve") o.sleeve = o.sleeve === d.v ? "" : d.v;
     else if (o && d.k === "flength") o.length = o.length === d.v ? "" : d.v;
@@ -2668,6 +2733,7 @@ document.addEventListener("click", function (e) {
       if (!o || !o.img) break;
       var clean = JSON.parse(JSON.stringify(o));
       delete clean.origImg; delete clean.bgRemoved;
+      if (!Array.isArray(clean.color)) clean.color = clean.color ? [clean.color] : [];
       if (!clean.created) clean.created = today();
       var n = db.items.findIndex(function (i) { return i.id === clean.id; });
       if (n < 0) db.items.unshift(clean); else db.items[n] = clean;
